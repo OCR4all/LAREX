@@ -38,7 +38,7 @@
     "@prettier/plugin-xml": "^3.4.2",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/vue-table": "^8.21.3",
-    "@tanstack/vue-virtual": "^3.13.52",
+    "@tanstack/vue-virtual": "^3.13.54",
     "@types/diff-match-patch": "^1.0.36",
     "@types/sortablejs": "^1.15.9",
     "@unovis/ts": "^1.8.1",
