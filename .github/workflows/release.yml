@@ -23,6 +23,7 @@ jobs:
   version:
     name: Read Version
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
@@ -69,6 +70,8 @@ jobs:
     needs: version
     if: ${{ !inputs.skip_tests }}
     uses: ./.github/workflows/ci.yml
+    with:
+      skip-builds: true
 
   keycloak-theme:
     needs: version
@@ -81,6 +84,7 @@ jobs:
     needs: [version, test, keycloak-theme]
     if: ${{ always() && needs.version.result == 'success' && needs.keycloak-theme.result == 'success' && (needs.test.result == 'success' || inputs.skip_tests) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -265,6 +269,7 @@ jobs:
     name: Create GitHub Release
     needs: [version, build-and-push, keycloak-theme]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       attestations: write
       contents: write

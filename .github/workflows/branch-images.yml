@@ -26,11 +26,14 @@ jobs:
     name: Run CI
     if: ${{ github.ref_name == 'dev' }}
     uses: ./.github/workflows/ci.yml
+    with:
+      skip-builds: true
 
   plan:
     name: Plan Image Builds
     if: ${{ github.ref_name == 'dev' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       packages: read
@@ -91,6 +94,7 @@ jobs:
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.build != '[]' &&
       contains(fromJSON('["success","skipped"]'), needs.keycloak-theme.result) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -152,6 +156,7 @@ jobs:
       contains(fromJSON('["success","skipped"]'), needs.keycloak-theme.result) &&
       contains(fromJSON('["success","skipped"]'), needs.build.result) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       packages: write
 
