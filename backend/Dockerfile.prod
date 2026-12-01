@@ -5,6 +5,8 @@ LABEL description="Build stage for the LAREX backend"
 WORKDIR /app
 
 COPY --chown=gradle:gradle build.gradle.kts settings.gradle.kts gradle.properties ./
+RUN gradle resolveDependencies --no-daemon
+
 COPY --chown=gradle:gradle src ./src
 
 RUN gradle build --no-daemon -x test

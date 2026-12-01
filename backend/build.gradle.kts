@@ -118,3 +118,10 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
 		attributes("Enable-Native-Access" to "ALL-UNNAMED")
 	}
 }
+
+tasks.register("resolveDependencies") {
+	val resolvable = configurations.filter { it.isCanBeResolved }
+	doLast {
+		resolvable.forEach { it.resolve() }
+	}
+}
