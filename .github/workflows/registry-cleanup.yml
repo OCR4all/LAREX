@@ -1,0 +1,39 @@
+name: Registry Cleanup
+
+on:
+  schedule:
+    - cron: '17 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only log what would be deleted'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: registry-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Delete Old Branch Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      packages: write
+
+    steps:
+      - name: Delete branch image tags older than 30 days
+        uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1.2.2
+        with:
+          owner: OCR4all
+          packages: larex/backend,larex/frontend,larex/docs
+          delete-tags: inputs-*,dev-*,sha-*,release-candidate-*
+          exclude-tags: dev,latest,buildcache,sha256-*
+          delete-untagged: true
+          older-than: 30 days
+          dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
