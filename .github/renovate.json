@@ -1,0 +1,39 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "baseBranchPatterns": ["dev"],
+  "dependencyDashboardApproval": true,
+  "minimumReleaseAge": "7 days",
+  "prConcurrentLimit": 5,
+  "vulnerabilityAlerts": {
+    "dependencyDashboardApproval": false,
+    "minimumReleaseAge": null
+  },
+  "packageRules": [
+    {
+      "matchFileNames": ["keycloak-theme/**"],
+      "minimumReleaseAge": "10 days"
+    },
+    {
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "non-major ({{manager}})",
+      "groupSlug": "non-major-{{manager}}"
+    },
+    {
+      "matchPackageNames": ["org.springframework*"],
+      "groupName": "spring-boot"
+    },
+    {
+      "matchPackageNames": ["org.junit*", "org.testcontainers*"],
+      "groupName": "testing"
+    },
+    {
+      "matchPackageNames": ["@nuxt/*", "nuxt*"],
+      "groupName": "nuxt"
+    },
+    {
+      "matchPackageNames": ["vue*", "@vue/*"],
+      "groupName": "vue"
+    }
+  ]
+}
