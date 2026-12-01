@@ -21,7 +21,7 @@ import static org.mockito.Mockito.mock;
 class AnnotationLeaseEpochSourceIntegrationTest {
     @Test
     void migrationKeepsLeaseVersionsOrderedAcrossBackendAndDatabaseRestarts() {
-        try (var postgres = new PostgreSQLContainer<>("postgres:latest")) {
+        try (var postgres = new PostgreSQLContainer<>("postgres:18.7-alpine")) {
             postgres.start();
             Flyway flyway = Flyway.configure()
                     .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())

@@ -78,6 +78,7 @@ fun JavaForkOptions.enableLibvips() {
 tasks.withType<Test> {
 	useJUnitPlatform()
 	maxHeapSize = "2g"
+	maxParallelForks = 2
 	systemProperty("spring.config.additional-location", "optional:classpath:/application-test-overrides.yaml")
 	enableLibvips()
 }

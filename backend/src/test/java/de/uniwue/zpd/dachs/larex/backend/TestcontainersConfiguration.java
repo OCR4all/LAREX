@@ -9,10 +9,14 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 class TestcontainersConfiguration {
 
-	@Bean
+	private static final PostgreSQLContainer<?> POSTGRES =
+			new PostgreSQLContainer<>(DockerImageName.parse("postgres:18.7-alpine"))
+					.withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=500");
+
+	@Bean(destroyMethod = "")
 	@ServiceConnection
 	PostgreSQLContainer<?> postgresContainer() {
-		return new PostgreSQLContainer<>(DockerImageName.parse("postgres:latest"));
+		return POSTGRES;
 	}
 
 }

@@ -1,5 +1,5 @@
 file:
-  upload-dir: ${java.io.tmpdir}/larex-test-uploads
+  upload-dir: ${java.io.tmpdir}/larex-test-uploads-${org.gradle.test.worker:0}
 
 larex:
   scheduling:
@@ -7,5 +7,5 @@ larex:
   async:
     wait-for-tasks-to-complete-on-shutdown: false
   project-export:
-    artifact-directory: ${java.io.tmpdir}/larex-test-export-artifacts
+    artifact-directory: ${java.io.tmpdir}/larex-test-export-artifacts-${org.gradle.test.worker:0}
     minimum-free-bytes: 0
