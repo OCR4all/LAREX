@@ -16,6 +16,60 @@ env:
   NODE_VERSION: 22
 
 jobs:
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      theme: ${{ steps.filter.outputs.theme }}
+      docs: ${{ steps.filter.outputs.docs }}
+      images: ${{ steps.filter.outputs.images }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Select jobs for the changed paths
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+          else
+            changed=""
+          fi
+
+          affects() {
+            [[ "$EVENT_NAME" != "pull_request" ]] && return 0
+            grep -qE "^(\.github/workflows/|scripts/ci/)|$1" <<< "$changed"
+          }
+
+          docs_paths='^(\.dockerignore$|docs/|keycloak-theme/|scripts/(keycloak-theme|release|operations)/|deployment/|config/keycloak/|compose\.|VERSION$|LICENSE$)'
+          images='[]'
+          for job in backend frontend theme docs; do
+            case "$job" in
+              backend) pattern='^backend/' ;;
+              frontend) pattern='^frontend/' ;;
+              theme) pattern='^(keycloak-theme/|scripts/keycloak-theme/)' ;;
+              docs) pattern="$docs_paths" ;;
+            esac
+            if affects "$pattern"; then
+              result=true
+              if [[ "$job" != "theme" ]]; then
+                images=$(jq -c --arg image "$job" '. + [$image]' <<< "$images")
+              fi
+            else
+              result=false
+            fi
+            echo "$job=$result" >> "$GITHUB_OUTPUT"
+            echo "$job: $result"
+          done
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+
   dependency-review:
     name: Dependency Review
     if: github.event_name == 'pull_request'
@@ -36,6 +90,8 @@ jobs:
 
   backend:
     name: Backend Tests
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
 
     services:
@@ -91,6 +147,8 @@ jobs:
 
   frontend:
     name: Frontend Checks
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -133,10 +191,13 @@ jobs:
 
   keycloak-theme:
     name: Keycloak Theme Build
+    needs: changes
+    if: ${{ needs.changes.outputs.theme == 'true' || needs.changes.outputs.docs == 'true' }}
     uses: ./.github/workflows/keycloak-theme.yml
 
   docs:
-    needs: keycloak-theme
+    needs: [changes, keycloak-theme]
+    if: ${{ needs.changes.outputs.docs == 'true' }}
     name: Docs Build
     runs-on: ubuntu-latest
 
@@ -321,10 +382,17 @@ jobs:
           fi
 
   docker-build:
-    needs: keycloak-theme
-    name: Docker Build Test
+    needs: [changes, keycloak-theme]
+    name: Docker Build Test (${{ matrix.image }})
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' &&
+      needs.changes.result == 'success' && needs.changes.outputs.images != '[]' &&
+      contains(fromJSON('["success","skipped"]'), needs.keycloak-theme.result) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.changes.outputs.images) }}
 
     steps:
       - name: Checkout code
@@ -333,40 +401,20 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Build backend image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./backend
-          file: ./backend/Dockerfile.prod
-          push: false
-          tags: larex/backend:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build frontend image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./frontend
-          file: ./frontend/Dockerfile.prod
-          push: false
-          tags: larex/frontend:test
-          build-args: |
-            NODE_MAX_OLD_SPACE_SIZE=${{ env.NODE_MAX_OLD_SPACE_SIZE }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
       - name: Download freshly built theme
+        if: ${{ matrix.image == 'docs' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: keycloak-theme
           path: config/keycloak
 
-      - name: Build docs image
+      - name: Build image
         uses: docker/build-push-action@v7
         with:
-          context: .
-          file: ./docs/Dockerfile.prod
+          context: ${{ matrix.image == 'docs' && '.' || format('./{0}', matrix.image) }}
+          file: ./${{ matrix.image }}/Dockerfile.prod
           push: false
-          tags: larex/docs:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: larex/${{ matrix.image }}:test
+          build-args: |
+            NODE_MAX_OLD_SPACE_SIZE=${{ env.NODE_MAX_OLD_SPACE_SIZE }}
+          cache-from: type=gha,scope=${{ matrix.image }}

@@ -4,6 +4,12 @@ on:
   push:
     branches: [dev]
   workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: 'Rebuild every image even if its inputs are unchanged'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-publish-${{ github.ref }}
@@ -11,9 +17,8 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME_BACKEND: ocr4all/larex/backend
-  IMAGE_NAME_FRONTEND: ocr4all/larex/frontend
-  IMAGE_NAME_DOCS: ocr4all/larex/docs
+  IMAGE_NAMESPACE: ocr4all/larex
+  IMAGE_INPUTS_SALT: v1
   NODE_MAX_OLD_SPACE_SIZE: 6144
 
 jobs:
@@ -22,14 +27,77 @@ jobs:
     if: ${{ github.ref_name == 'dev' }}
     uses: ./.github/workflows/ci.yml
 
-  build-and-push:
-    name: Build and Push Branch Images
-    needs: test
+  plan:
+    name: Plan Image Builds
     if: ${{ github.ref_name == 'dev' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: read
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      docs: ${{ steps.plan.outputs.docs }}
+      hashes: ${{ steps.plan.outputs.hashes }}
+      version: ${{ steps.plan.outputs.version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Find images whose inputs changed
+        id: plan
+        env:
+          FORCE_REBUILD: ${{ inputs.force_rebuild || false }}
+        run: |
+          hashes='{}'
+          build='[]'
+          for image in backend frontend docs; do
+            hash=$(scripts/ci/image-input-hash.sh "$image")
+            hashes=$(jq -c --arg image "$image" --arg hash "$hash" '. + {($image): $hash}' <<< "$hashes")
+            ref="$REGISTRY/$IMAGE_NAMESPACE/$image:inputs-$hash"
+            if [[ "$FORCE_REBUILD" != "true" ]] && docker buildx imagetools inspect "$ref" >/dev/null 2>&1; then
+              echo "::notice title=$image::Inputs unchanged, reusing $ref"
+            else
+              echo "::notice title=$image::Building $ref"
+              build=$(jq -c --arg image "$image" --arg hash "$hash" '. + [{image: $image, hash: $hash}]' <<< "$build")
+            fi
+          done
+          {
+            echo "version=${GITHUB_REF_NAME}-${GITHUB_SHA::7}"
+            echo "hashes=$hashes"
+            echo "build=$build"
+            echo "docs=$(jq -r 'any(.image == "docs")' <<< "$build")"
+          } >> "$GITHUB_OUTPUT"
+
+  keycloak-theme:
+    name: Keycloak Theme
+    needs: plan
+    if: ${{ needs.plan.outputs.docs == 'true' }}
+    uses: ./.github/workflows/keycloak-theme.yml
+    with:
+      artifact-name: branch-keycloak-theme
+
+  build:
+    name: Build ${{ matrix.image }} image
+    needs: [plan, keycloak-theme]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.build != '[]' &&
+      contains(fromJSON('["success","skipped"]'), needs.keycloak-theme.result) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.build) }}
 
     steps:
       - name: Checkout code
@@ -45,86 +113,70 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Name branch build
-        id: version
-        run: echo "version=${GITHUB_REF_NAME}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
-      - name: Extract metadata for backend
-        id: meta-backend
+      - name: Extract metadata
+        id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_BACKEND }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ matrix.image }}
           flavor: |
             latest=false
           tags: |
-            type=raw,value={{branch}}
-            type=raw,value={{branch}}-{{sha}}
-            type=sha,prefix=sha-
-
-      - name: Extract metadata for frontend
-        id: meta-frontend
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_FRONTEND }}
-          flavor: |
-            latest=false
-          tags: |
-            type=raw,value={{branch}}
-            type=raw,value={{branch}}-{{sha}}
-            type=sha,prefix=sha-
-
-      - name: Extract metadata for docs
-        id: meta-docs
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_DOCS }}
-          flavor: |
-            latest=false
-          tags: |
-            type=raw,value={{branch}}
-            type=raw,value={{branch}}-{{sha}}
-            type=sha,prefix=sha-
-
-      - name: Build and push backend image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./backend
-          file: ./backend/Dockerfile.prod
-          push: true
-          tags: ${{ steps.meta-backend.outputs.tags }}
-          labels: ${{ steps.meta-backend.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          build-args: |
-            VERSION=${{ steps.version.outputs.version }}
-
-      - name: Build and push frontend image
-        uses: docker/build-push-action@v7
-        with:
-          context: ./frontend
-          file: ./frontend/Dockerfile.prod
-          push: true
-          tags: ${{ steps.meta-frontend.outputs.tags }}
-          labels: ${{ steps.meta-frontend.outputs.labels }}
-          build-args: |
-            VERSION=${{ steps.version.outputs.version }}
-            NODE_MAX_OLD_SPACE_SIZE=${{ env.NODE_MAX_OLD_SPACE_SIZE }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            type=raw,value=inputs-${{ matrix.hash }}
 
       - name: Download freshly built theme
+        if: ${{ matrix.image == 'docs' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: keycloak-theme
+          name: branch-keycloak-theme
           path: config/keycloak
 
-      - name: Build and push docs image
+      - name: Build and push image
         uses: docker/build-push-action@v7
         with:
-          context: .
-          file: ./docs/Dockerfile.prod
+          context: ${{ matrix.image == 'docs' && '.' || format('./{0}', matrix.image) }}
+          file: ./${{ matrix.image }}/Dockerfile.prod
           push: true
-          tags: ${{ steps.meta-docs.outputs.tags }}
-          labels: ${{ steps.meta-docs.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          build-args: |
+            VERSION=${{ needs.plan.outputs.version }}
+            NODE_MAX_OLD_SPACE_SIZE=${{ env.NODE_MAX_OLD_SPACE_SIZE }}
+
+  promote:
+    name: Publish Branch Tags
+    needs: [test, plan, keycloak-theme, build]
+    if: >-
+      ${{ !cancelled() && needs.test.result == 'success' && needs.plan.result == 'success' &&
+      contains(fromJSON('["success","skipped"]'), needs.keycloak-theme.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.build.result) }}
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point branch tags at the tested images
+        env:
+          HASHES: ${{ needs.plan.outputs.hashes }}
+        run: |
+          short_sha="${GITHUB_SHA::7}"
+          for image in backend frontend docs; do
+            hash=$(jq -er --arg image "$image" '.[$image]' <<< "$HASHES")
+            repository="$REGISTRY/$IMAGE_NAMESPACE/$image"
+            docker buildx imagetools create \
+              --tag "$repository:$GITHUB_REF_NAME" \
+              --tag "$repository:$GITHUB_REF_NAME-$short_sha" \
+              --tag "$repository:sha-$short_sha" \
+              "$repository:inputs-$hash"
+          done
