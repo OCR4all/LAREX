@@ -94,21 +94,6 @@ jobs:
     if: ${{ needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
 
-    services:
-      postgres:
-        image: postgres:18.7-alpine
-        env:
-          POSTGRES_USER: larex_user
-          POSTGRES_PASSWORD: larex_password
-          POSTGRES_DB: larex_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -129,10 +114,6 @@ jobs:
       - name: Run tests
         working-directory: backend
         run: ./gradlew test
-        env:
-          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/larex_test
-          SPRING_DATASOURCE_USERNAME: larex_user
-          SPRING_DATASOURCE_PASSWORD: larex_password
 
       - name: Build JAR
         working-directory: backend
@@ -417,4 +398,4 @@ jobs:
           tags: larex/${{ matrix.image }}:test
           build-args: |
             NODE_MAX_OLD_SPACE_SIZE=${{ env.NODE_MAX_OLD_SPACE_SIZE }}
-          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-from: type=registry,ref=ghcr.io/ocr4all/larex/${{ matrix.image }}:buildcache
