@@ -38,6 +38,7 @@ export interface ActiveUpload {
   processingCompletedItems: number
   processingTotalItems: number
   processingProgressPercent: number
+  processingIndeterminate?: boolean
   processingCurrentFileName?: string
   files: UploadUiFile[]
   created: string
@@ -52,7 +53,7 @@ function isActiveStatus(status: ActiveUpload['status']): boolean {
   return status === 'PENDING' || status === 'UPLOADING' || status === 'PROCESSING'
 }
 
-type RegisterUploadOptions = Partial<Pick<ActiveUpload, 'createdByUserId' | 'locallyScheduled' | 'status' | 'processedFiles' | 'failedFiles' | 'progressPercent' | 'processingCompletedItems' | 'processingTotalItems' | 'processingProgressPercent' | 'processingCurrentFileName' | 'created' | 'error' | 'cancelable'>>
+type RegisterUploadOptions = Partial<Pick<ActiveUpload, 'createdByUserId' | 'locallyScheduled' | 'status' | 'processedFiles' | 'failedFiles' | 'progressPercent' | 'processingCompletedItems' | 'processingTotalItems' | 'processingProgressPercent' | 'processingIndeterminate' | 'processingCurrentFileName' | 'created' | 'error' | 'cancelable'>>
 
 export const useUploadStore = defineStore('upload', () => {
   const activeUploads = shallowRef<Map<string, ActiveUpload>>(new Map())
@@ -160,6 +161,7 @@ export const useUploadStore = defineStore('upload', () => {
       processingCompletedItems: options.processingCompletedItems ?? 0,
       processingTotalItems: options.processingTotalItems ?? 0,
       processingProgressPercent: options.processingProgressPercent ?? 0,
+      ...(options.processingIndeterminate ? { processingIndeterminate: true } : {}),
       ...(options.processingCurrentFileName ? { processingCurrentFileName: options.processingCurrentFileName } : {}),
       files: filesCopy,
       created: options.created ?? new Date().toISOString(),

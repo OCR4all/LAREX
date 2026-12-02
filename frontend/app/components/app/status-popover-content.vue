@@ -151,7 +151,7 @@ const fileStatusIcons: Record<string, string> = {
   pending: 'i-lucide-clock',
   uploading: 'i-lucide-upload',
   uploaded: 'i-lucide-check',
-  processing: 'i-lucide-loader',
+  processing: 'i-lucide-loader-circle',
   completed: 'i-lucide-check-circle',
   failed: 'i-lucide-x-circle',
   conflict: 'i-lucide-alert-triangle',
@@ -424,7 +424,7 @@ function iiifJobDetail(job: Extract<StatusJob, { kind: 'iiif' }>) {
           </template>
         </span>
         <span v-if="activeJobs.length > 0" class="font-medium text-xs">
-          {{ overallProgress }}%
+          {{ overallProgress === null ? 'Processing' : `${overallProgress}%` }}
         </span>
       </div>
       <UProgress
@@ -642,7 +642,7 @@ function iiifJobDetail(job: Extract<StatusJob, { kind: 'iiif' }>) {
                     >
                       <UIcon
                         :name="fileStatusIcons[file.status] || 'i-lucide-file'"
-                        :class="file.status === 'completed' ? 'text-success' : file.status === 'failed' ? 'text-error' : 'text-muted'"
+                        :class="file.status === 'completed' ? 'text-success' : file.status === 'failed' ? 'text-error' : file.status === 'processing' ? 'animate-spin motion-reduce:animate-none text-primary' : 'text-muted'"
                         class="size-3.5 shrink-0"
                       />
                       <div class="min-w-0 flex-1">

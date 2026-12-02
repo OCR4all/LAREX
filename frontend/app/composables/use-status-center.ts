@@ -97,6 +97,7 @@ export function useStatusCenter() {
 
   const overallProgress = computed(() => {
     if (activeJobs.value.length === 0) return 0
+    if (activeJobs.value.every(job => job.progress === null)) return null
     const total = activeJobs.value.reduce((sum, job) => sum + (job.progress ?? 0), 0)
     return Math.round(total / activeJobs.value.length)
   })

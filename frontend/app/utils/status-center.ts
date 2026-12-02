@@ -168,8 +168,23 @@ export function getIiifImportStatusColor(status: IiifImportJob['status']): JobSt
 }
 
 export function getUploadStatusLabel(upload: ActiveUpload): string {
+  if (isIndeterminateProcessing(upload)) return 'Processing'
   if (upload.status === 'PROCESSING') return 'Converting'
   return uploadStatusLabels[upload.status] || upload.status
+}
+
+function isIndeterminateProcessing(upload: ActiveUpload): boolean {
+  return upload.status === 'PROCESSING' && Boolean(upload.processingIndeterminate)
+}
+
+function getUploadJobProgress(upload: ActiveUpload): number | null {
+  if (isIndeterminateProcessing(upload)) return null
+  return upload.status === 'PROCESSING' ? upload.processingProgressPercent : upload.progressPercent
+}
+
+function getUploadJobProgressLabel(upload: ActiveUpload): string {
+  if (isIndeterminateProcessing(upload)) return 'Processing'
+  return `${getUploadJobProgress(upload)}%`
 }
 
 export function getUploadedFileCount(upload: ActiveUpload): number {
@@ -191,6 +206,9 @@ export function getSettledFileCount(upload: ActiveUpload): number {
 export function getUploadProgressSummary(upload: ActiveUpload): string {
   if (upload.status === 'PENDING' || upload.status === 'UPLOADING') {
     return `${getUploadedFileCount(upload)} / ${upload.totalFiles} files uploaded`
+  }
+  if (isIndeterminateProcessing(upload)) {
+    return 'Uploaded · processing on the server'
   }
   if (upload.status === 'PROCESSING') {
     const completed = upload.processingCompletedItems
@@ -256,10 +274,10 @@ export function buildStatusJobs(
     subtitle: getUploadProgressSummary(upload),
     status: upload.status,
     statusLabel: getUploadStatusLabel(upload),
-    progress: upload.status === 'PROCESSING' ? upload.processingProgressPercent : upload.progressPercent,
-    progressLabel: `${upload.status === 'PROCESSING' ? upload.processingProgressPercent : upload.progressPercent}%`,
+    progress: getUploadJobProgress(upload),
+    progressLabel: getUploadJobProgressLabel(upload),
     color: getUploadStatusColor(upload.status),
-    icon: upload.status === 'PROCESSING' ? 'i-lucide-loader' : 'i-lucide-upload-cloud',
+    icon: 'i-lucide-upload-cloud',
     active: isActiveUpload(upload.status),
     terminal: isTerminalUpload(upload.status),
     upload

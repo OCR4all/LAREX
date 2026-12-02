@@ -77,6 +77,7 @@ export function useTrackedUpload() {
       {
         status: uploadOptions.sessionStatus ?? (status === 'processing' ? 'PROCESSING' : 'PENDING'),
         progressPercent: status === 'processing' ? 100 : 0,
+        processingIndeterminate: true,
         cancelable: uploadOptions.cancelable
       }
     )
