@@ -967,4 +967,47 @@ describe('useEditorInteractions', () => {
     expect(harness.selectedPolylineIndex.value).toBe(-1)
     expect(harness.stateActions.clearSelectionSet).toHaveBeenCalled()
   })
+
+  it('selects only the children of the selected region on select all', async () => {
+    const harness = await createHarness('select', {
+      polygons: [
+        { id: 'region-a', type: 'region', points: [] },
+        { id: 'line-a1', type: 'textline', parentId: 'region-a', points: [] },
+        { id: 'line-a2', type: 'textline', parentId: 'region-a', points: [] },
+        { id: 'word-a1', type: 'word', parentId: 'line-a1', points: [] },
+        { id: 'region-b', type: 'region', points: [] },
+        { id: 'line-b1', type: 'textline', parentId: 'region-b', points: [] }
+      ]
+    })
+    harness.selectedPolygonIndex.value = 0
+
+    expect(harness.interactions.selectAllInteractable()).toBe(true)
+
+    expect(harness.stateActions.replacePolygonSelection).toHaveBeenLastCalledWith(['line-a1', 'line-a2'])
+    expect(harness.selectedPolygonIndex.value).toBe(0)
+  })
+
+  it('selects all top-level regions on select all without a selection', async () => {
+    const harness = await createHarness('select', {
+      polygons: [
+        { id: 'region-a', type: 'region', points: [] },
+        { id: 'line-a1', type: 'textline', parentId: 'region-a', points: [] },
+        { id: 'region-b', type: 'region', points: [] }
+      ]
+    })
+
+    harness.interactions.selectAllInteractable()
+
+    expect(harness.stateActions.replacePolygonSelection).toHaveBeenLastCalledWith(['region-a', 'region-b'])
+  })
+
+  it('keeps the selection when the selected element has nothing selectable inside', async () => {
+    const harness = await createHarness('select', {
+      polygons: [{ id: 'region-a', type: 'region', points: [] }]
+    })
+    harness.selectedPolygonIndex.value = 0
+
+    expect(harness.interactions.selectAllInteractable()).toBe(false)
+    expect(harness.stateActions.replacePolygonSelection).not.toHaveBeenCalled()
+  })
 })

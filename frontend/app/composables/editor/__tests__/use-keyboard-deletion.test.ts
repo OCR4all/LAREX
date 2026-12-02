@@ -10,7 +10,7 @@ import { useKeyboardShortcuts } from '../use-keyboard-shortcuts'
 vi.mock('@/session/editor/editor-session', () => ({ getEditorSession: vi.fn() }))
 vi.mock('@/composables/editor/use-geometry-cache-integrations', () => ({ invalidatePolygonGeometry: vi.fn(), invalidateMultiplePolygonGeometry: vi.fn() }))
 
-function setup(ids: string[] = []) {
+function setup(ids: string[] = [], polygons: Array<{ id: string, parentId?: string }> = [{ id: 'a' }, { id: 'b' }], selectedIndex = 0) {
   vi.stubGlobal('useEditorPreferences', () => ({ preferences: ref({ shortcutBindings: {} }) }))
   vi.stubGlobal('onMounted', vi.fn())
   vi.stubGlobal('onUnmounted', vi.fn())
@@ -25,13 +25,14 @@ function setup(ids: string[] = []) {
   const clearSelection = vi.fn(() => {
     selectedPolygonIds.value = []
   })
+  const selectPolygonByIndex = vi.fn()
   const options = {
     canvasId: ref('test'), selectedPolygonIds, selectedPolylineIds: ref([]),
-    polygons: ref([{ id: 'a' }, { id: 'b' }]), polylines: ref([]),
-    selectedPolygonIndex: ref(0), selectedPolylineIndex: ref(-1),
-    callbacks: { clearSelection }
+    polygons: ref(polygons), polylines: ref([]),
+    selectedPolygonIndex: ref(selectedIndex), selectedPolylineIndex: ref(-1),
+    callbacks: { clearSelection, selectPolygonByIndex }
   } as unknown as KeyboardShortcutsOptions
-  return { shortcuts: useKeyboardShortcuts(options), session, commander, deleteSelectedNodes, editable, clearSelection }
+  return { shortcuts: useKeyboardShortcuts(options), session, commander, deleteSelectedNodes, editable, clearSelection, selectPolygonByIndex }
 }
 
 afterEach(() => {
@@ -79,5 +80,27 @@ describe('Delete selection routing', () => {
     expect(h.shortcuts.deleteSelectedElements()).toBe(false)
     expect(h.commander.canUndo()).toBe(false)
     input.remove()
+  })
+
+  it('keeps the selected element selected when only other elements are deleted', () => {
+    const h = setup(['b'])
+    expect(h.shortcuts.deleteSelectedElements()).toBe(true)
+    expect(h.session.document.value!.page.regions.map(r => r.id)).toEqual(['a'])
+    expect(h.selectPolygonByIndex).toHaveBeenCalledWith(0)
+    expect(h.clearSelection).not.toHaveBeenCalled()
+  })
+
+  it('clears the selection when the selected element is deleted', () => {
+    const h = setup(['a', 'b'])
+    h.shortcuts.deleteSelectedElements()
+    expect(h.clearSelection).toHaveBeenCalledOnce()
+    expect(h.selectPolygonByIndex).not.toHaveBeenCalled()
+  })
+
+  it('clears the selection when an ancestor of the selected element is deleted', () => {
+    const h = setup(['b'], [{ id: 'a' }, { id: 'b' }, { id: 'b-line', parentId: 'b' }], 2)
+    h.shortcuts.deleteSelectedElements()
+    expect(h.clearSelection).toHaveBeenCalledOnce()
+    expect(h.selectPolygonByIndex).not.toHaveBeenCalled()
   })
 })

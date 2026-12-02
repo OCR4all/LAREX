@@ -928,6 +928,7 @@ const editorInteractions = useEditorInteractions(
   polygonDrawing, polylineDrawing, rectangleDrawing, polygonEditing, polylineEditing,
   editorCommands, canvasControls, webglRenderer.imageSize, moveInteraction, stateActions
 )
+canvasControls.selectAllInteractable = editorInteractions.selectAllInteractable
 
 watch(isCanvasWritable, (writable) => {
   if (writable) return

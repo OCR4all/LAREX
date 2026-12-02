@@ -51,6 +51,7 @@ export function getTextViewHistoryDraft(canvasId: string | null | undefined) {
 
 interface NavigablePolygon {
   id: string
+  parentId?: string
   type?: string
   tableCell?: { tableId: string }
 }
@@ -63,7 +64,7 @@ export interface KeyboardShortcutsOptions {
   selectedPolygonIds: Ref<string[]>
   selectedPolylineIds: Ref<string[]>
   polygons: Ref<NavigablePolygon[]> | ComputedRef<NavigablePolygon[]>
-  polylines: Ref<{ id: string }[]> | ComputedRef<{ id: string }[]>
+  polylines: Ref<{ id: string, parentId?: string }[]> | ComputedRef<{ id: string, parentId?: string }[]>
   selectedPolygonIndex: Ref<number>
   selectedPolylineIndex: Ref<number>
   callbacks: {
@@ -191,6 +192,40 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions) {
     return controls?.commander
   }
 
+  const isPolygonDeleted = (polygonId: string | undefined, deletedPolygonIds: Set<string>): boolean => {
+    const parentById = new Map(polygons.value.map(polygon => [polygon.id, polygon.parentId]))
+    const visited = new Set<string>()
+    let current = polygonId
+    while (current && !visited.has(current)) {
+      if (deletedPolygonIds.has(current)) return true
+      visited.add(current)
+      current = parentById.get(current)
+    }
+    return false
+  }
+
+  const restoreSelectionAfterDeletion = (polygonIds: string[], polylineIds: string[]): void => {
+    const deletedPolygonIds = new Set(polygonIds)
+    const polylineIndex = selectedPolylineIndex.value
+    const polyline = polylines.value[polylineIndex]
+    if (polyline) {
+      if (!polylineIds.includes(polyline.id) && !isPolygonDeleted(polyline.parentId, deletedPolygonIds)) {
+        callbacks.selectPolylineByIndex(polylineIndex)
+        return
+      }
+      callbacks.clearSelection()
+      return
+    }
+
+    const polygonIndex = selectedPolygonIndex.value
+    const polygon = polygons.value[polygonIndex]
+    if (polygon && !isPolygonDeleted(polygon.id, deletedPolygonIds)) {
+      callbacks.selectPolygonByIndex(polygonIndex)
+      return
+    }
+    callbacks.clearSelection()
+  }
+
   const deleteSelectedElements = (): boolean => {
     if (isInputFocused()) return false
 
@@ -217,7 +252,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions) {
         polygonIds,
         polylineIds
       })
-      callbacks.clearSelection()
+      restoreSelectionAfterDeletion(polygonIds, polylineIds)
       commander.execute(command, ctx)
     }
 

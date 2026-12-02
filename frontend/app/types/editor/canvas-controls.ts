@@ -77,6 +77,7 @@ export interface EditorCanvasControls {
   setView?: (value: EditorCanvasViewState) => void
   resetView?: () => void
   addHoveredElementToReadingOrder?: () => boolean
+  selectAllInteractable?: () => boolean
   deleteSelectedNodes?: () => boolean
   createGtFromRecognition?: () => boolean
 

@@ -325,6 +325,7 @@ export function useCanvasControl(canvasId: string): EditorCanvasControls {
     setViewMode,
     resetView: undefined,
     addHoveredElementToReadingOrder: undefined,
+    selectAllInteractable: undefined,
 
     canUndo,
     canRedo,

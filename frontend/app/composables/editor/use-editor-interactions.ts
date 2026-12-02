@@ -239,6 +239,48 @@ export function useEditorInteractions(
     marqueeContext = null
   }
 
+  function selectAllInteractable(): boolean {
+    const viewMode = normalizeViewMode(canvasControls.viewMode?.value)
+
+    if (isBaselineMode(viewMode)) {
+      const polylineIds = polylines
+        .filter(line => line?.id && visibilityService.shouldShowPolylineHover(line, {
+          selectedPolygonIndex: -1,
+          selectedPolylineIndex: -1,
+          allPolygons: polygons,
+          allPolylines: polylines,
+          viewMode,
+          hiddenPolygonIds: hiddenPolygonIdSet.value,
+          hiddenPolylineIds: hiddenPolylineIdSet.value
+        }))
+        .map(line => line.id)
+      if (polylineIds.length === 0) return false
+      if (stateActions?.replacePolylineSelection) stateActions.replacePolylineSelection(polylineIds)
+      else {
+        selectedPolygonIds.value = []
+        selectedPolylineIds.value = polylineIds
+      }
+      return true
+    }
+
+    const polygonIds = polygons
+      .filter(polygon => polygon?.id && visibilityService.shouldBeSelectablePolygon(polygon, {
+        selectedPolygonIndex: selectedPolygonIndex.value,
+        allPolygons: polygons,
+        viewMode,
+        hiddenPolygonIds: hiddenPolygonIdSet.value,
+        hiddenPolylineIds: hiddenPolylineIdSet.value
+      }))
+      .map(polygon => polygon.id)
+    if (polygonIds.length === 0) return false
+    if (stateActions?.replacePolygonSelection) stateActions.replacePolygonSelection(polygonIds)
+    else {
+      selectedPolylineIds.value = []
+      selectedPolygonIds.value = polygonIds
+    }
+    return true
+  }
+
   function clearSelectionSetOnly(): void {
     if (stateActions?.clearSelectionSet) {
       stateActions.clearSelectionSet()
@@ -1386,6 +1428,7 @@ export function useEditorInteractions(
     centerViewOnPolyline,
     cancelActiveOperation,
     cancelMarquee,
+    selectAllInteractable,
 
     isMarqueeSelecting,
     marqueeRectPx
