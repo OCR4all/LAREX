@@ -14,6 +14,7 @@ import {
   LazyProjectSlideoverOutputShare,
   LazyProjectSlideoverExportTarget,
   LazyProjectSlideoverIiifImport,
+  LazyProjectSlideoverLinkedImagesDownload,
   LazyProjectSlideoverBulkDeletePages,
   LazyProjectSlideoverMovePages,
   LazyProjectSlideoverXmlEditor,
@@ -764,6 +765,7 @@ const movePagesSlideover = overlay.create(LazyProjectSlideoverMovePages)
 const versionHistorySlideover = overlay.create(LazyEditorVersionHistorySlideover)
 const xmlEditorSlideover = overlay.create(LazyProjectSlideoverXmlEditor)
 const iiifImportSlideover = overlay.create(LazyProjectSlideoverIiifImport)
+const linkedImagesDownloadSlideover = overlay.create(LazyProjectSlideoverLinkedImagesDownload)
 const actionRunSlideover = overlay.create(LazyActionSlideoverRun)
 
 const {
@@ -855,8 +857,40 @@ async function refreshProjectPagesData() {
     refreshProjectStatus(),
     workspaceId ? refreshNuxtData(projectsListKey.value) : Promise.resolve(),
     workspaceId ? refreshNuxtData(starredProjectsKey.value) : Promise.resolve(),
-    workspaceId ? refreshNuxtData(wsKey(workspaceId, 'storage', 'quota')) : Promise.resolve()
+    workspaceId ? refreshNuxtData(wsKey(workspaceId, 'storage', 'quota')) : Promise.resolve(),
+    refreshLinkedImageCount()
   ])
+}
+
+const linkedImageCount = ref(0)
+const canManageLinkedImages = computed(() => allow(projectCapabilities.value.canEdit))
+
+async function refreshLinkedImageCount() {
+  if (!canManageLinkedImages.value) {
+    linkedImageCount.value = 0
+    return
+  }
+  try {
+    const status = await $fetch<{ remaining: number }>(`/api/projects/${projectId}/linked-images/materialize`)
+    linkedImageCount.value = status.remaining
+  } catch {
+    linkedImageCount.value = 0
+  }
+}
+
+watch(canManageLinkedImages, (canManage) => {
+  if (canManage) void refreshLinkedImageCount()
+}, { immediate: true })
+
+async function openLinkedImagesDownloadSlideover() {
+  const instance = linkedImagesDownloadSlideover.open({
+    projectId,
+    projectName: project.value?.name ?? null,
+    workspaceId: selectedWorkspace.value ?? null,
+    onFinished: refreshProjectPagesData
+  })
+  await instance.result
+  await refreshLinkedImageCount()
 }
 
 async function refreshProjectPageData(pageId: string) {
@@ -1123,6 +1157,16 @@ const actionItems = computed<DropdownMenuItem[][]>(() => {
           disabled: project.value?.locked,
           onSelect: () => {
             void openIiifImportSlideover()
+          }
+        }]
+      : []),
+    ...(canManageLinkedImages.value && linkedImageCount.value > 0
+      ? [{
+          label: `Download linked images (${linkedImageCount.value})`,
+          icon: 'i-lucide-hard-drive-download',
+          disabled: project.value?.locked,
+          onSelect: () => {
+            void openLinkedImagesDownloadSlideover()
           }
         }]
       : []),
@@ -2214,11 +2258,21 @@ const pageColumns = [
     cell: ({ row }: { row: { original: Page } }) => {
       const page = row.original
       const hasImages = page.imageCount > 0
+      const linkedCount = page.imageVariants?.filter(variant => variant.linked).length ?? 0
+      const linkedNote = linkedCount > 0
+        ? ` (${linkedCount === page.imageCount ? (page.imageCount === 1 ? 'linked' : 'all linked') : `${linkedCount} linked`})`
+        : ''
       const label = hasImages
-        ? `View ${page.imageCount} ${page.imageCount === 1 ? 'image' : 'images'} for ${page.name}`
+        ? `View ${page.imageCount} ${page.imageCount === 1 ? 'image' : 'images'} for ${page.name}${linkedNote}`
         : `No images for ${page.name}`
 
-      return h('div', { class: 'flex justify-center' }, [
+      return h('div', { class: 'relative inline-flex justify-center' }, [
+        linkedCount > 0
+          ? h('span', {
+              'class': 'pointer-events-none absolute -right-1.5 -top-1.5 z-10 flex size-3.5 items-center justify-center rounded-full bg-default ring-1 ring-info/40',
+              'aria-hidden': 'true'
+            }, [h(UIcon, { name: 'i-lucide-link', class: 'size-2.5 text-info' })])
+          : null,
         h(UButton, {
           'color': hasImages ? 'info' : 'neutral',
           'variant': 'subtle',

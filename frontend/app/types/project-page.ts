@@ -125,6 +125,7 @@ export type Page = {
     id: string
     fileName: string
     variant?: string | null
+    linked?: boolean
   }>
 }
 

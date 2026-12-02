@@ -41,8 +41,8 @@ public class PageDto {
 
     public record ResolvedTag(String id, String label, String color) {}
 
-    public record ImageVariantPreview(String id, String fileName, String variant, ImageType imageType) {
-        public ImageVariantPreview(String id, String fileName, String variant) { this(id, fileName, variant, null); }
+    public record ImageVariantPreview(String id, String fileName, String variant, ImageType imageType, boolean linked) {
+        public ImageVariantPreview(String id, String fileName, String variant) { this(id, fileName, variant, null, false); }
     }
 
     public record TextConfidenceStats(

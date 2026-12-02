@@ -917,7 +917,8 @@ public class PageController {
                 image.getId(),
                 image.getFileName(),
                 image.getVariant(),
-                image.getImageType()
+                image.getImageType(),
+                image.isRemote()
         );
     }
 
