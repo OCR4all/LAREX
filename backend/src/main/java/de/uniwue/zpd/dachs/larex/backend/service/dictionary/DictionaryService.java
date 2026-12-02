@@ -18,6 +18,7 @@ import de.uniwue.zpd.dachs.larex.backend.entity.workspace.TeamWorkspace;
 import de.uniwue.zpd.dachs.larex.backend.exception.ResourceNotFoundException;
 import de.uniwue.zpd.dachs.larex.backend.repository.dictionary.ControlledDictionaryEntryRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.dictionary.ControlledDictionaryRepository;
+import de.uniwue.zpd.dachs.larex.backend.repository.dictionary.DictionaryEntryBulkWriter;
 import de.uniwue.zpd.dachs.larex.backend.repository.library.LibraryRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.page.PageRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.page.PageTextContentRepository;
@@ -65,9 +66,11 @@ import java.util.stream.Collectors;
 public class DictionaryService {
 
     private static final int DEFAULT_SUGGEST_LIMIT = 5;
+    private static final int MAX_DUPLICATE_WARNINGS = 100;
 
     private final ControlledDictionaryRepository dictionaryRepository;
     private final ControlledDictionaryEntryRepository entryRepository;
+    private final DictionaryEntryBulkWriter entryBulkWriter;
     private final LibraryRepository libraryRepository;
     private final WorkspaceAccessService workspaceAccessService;
     private final ProjectRepository projectRepository;
@@ -84,6 +87,7 @@ public class DictionaryService {
 
     public DictionaryService(ControlledDictionaryRepository dictionaryRepository,
                              ControlledDictionaryEntryRepository entryRepository,
+                             DictionaryEntryBulkWriter entryBulkWriter,
                              LibraryRepository libraryRepository,
                              WorkspaceAccessService workspaceAccessService,
                              ProjectRepository projectRepository,
@@ -95,6 +99,7 @@ public class DictionaryService {
                              ObjectMapper objectMapper) {
         this.dictionaryRepository = dictionaryRepository;
         this.entryRepository = entryRepository;
+        this.entryBulkWriter = entryBulkWriter;
         this.libraryRepository = libraryRepository;
         this.workspaceAccessService = workspaceAccessService;
         this.projectRepository = projectRepository;
@@ -573,23 +578,20 @@ public class DictionaryService {
     private ImportApplyResult applyImportedEntries(ControlledDictionary dictionary,
                                                    List<ImportedEntry> entries,
                                                    boolean replaceExistingEntries) {
+        dictionaryRepository.flush();
+        String dictionaryId = dictionary.getId();
+        Set<String> knownNormalized;
         if (replaceExistingEntries) {
-            dictionary.getEntries().clear();
-            entryRepository.deleteByDictionaryId(dictionary.getId());
+            entryBulkWriter.deleteAll(dictionaryId);
+            knownNormalized = new HashSet<>();
+        } else {
+            knownNormalized = entryBulkWriter.findNormalizedValues(dictionaryId);
         }
 
-        Map<String, ControlledDictionaryEntry> existingByNormalized = dictionary.getEntries().stream()
-                .filter(entry -> entry.getNormalizedValue() != null)
-                .collect(Collectors.toMap(
-                        ControlledDictionaryEntry::getNormalizedValue,
-                        entry -> entry,
-                        (left, right) -> left,
-                        LinkedHashMap::new
-                ));
-
+        List<DictionaryEntryBulkWriter.NewEntry> newEntries = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
-        int imported = 0;
         int skipped = 0;
+        int duplicates = 0;
 
         for (ImportedEntry importedEntry : entries) {
             if (importedEntry.form() == null) {
@@ -598,22 +600,28 @@ public class DictionaryService {
             }
 
             String normalized = normalizeForDictionary(dictionary, importedEntry.form());
-            if (existingByNormalized.containsKey(normalized)) {
+            if (!knownNormalized.add(normalized)) {
                 skipped++;
-                warnings.add("Skipped duplicate form '" + importedEntry.form() + "'");
+                duplicates++;
+                if (duplicates <= MAX_DUPLICATE_WARNINGS) {
+                    warnings.add("Skipped duplicate form '" + importedEntry.form() + "'");
+                }
                 continue;
             }
 
-            ControlledDictionaryEntry entry = new ControlledDictionaryEntry(importedEntry.form(), normalized);
-            entry.setDictionary(dictionary);
-            entry.setSourceEntryKey(importedEntry.sourceEntryKey());
-            entry.setMetadataJson(toMetadataJson(importedEntry.metadata()));
-            dictionary.addEntry(entry);
-            existingByNormalized.put(normalized, entry);
-            imported++;
+            newEntries.add(new DictionaryEntryBulkWriter.NewEntry(
+                    importedEntry.form(),
+                    normalized,
+                    importedEntry.sourceEntryKey(),
+                    toMetadataJson(importedEntry.metadata())
+            ));
+        }
+        if (duplicates > MAX_DUPLICATE_WARNINGS) {
+            warnings.add("Skipped " + (duplicates - MAX_DUPLICATE_WARNINGS) + " more duplicate forms");
         }
 
-        return new ImportApplyResult(imported, skipped, warnings);
+        entryBulkWriter.insert(dictionaryId, newEntries);
+        return new ImportApplyResult(newEntries.size(), skipped, warnings);
     }
 
     private ParsedDictionaryImport parseImport(MultipartFile file, DictionaryDto.ImportFormat format) throws IOException {
