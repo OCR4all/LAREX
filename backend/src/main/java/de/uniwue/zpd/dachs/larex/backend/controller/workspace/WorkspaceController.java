@@ -9,6 +9,7 @@ import de.uniwue.zpd.dachs.larex.backend.entity.workspace.PersonalWorkspace;
 import de.uniwue.zpd.dachs.larex.backend.entity.workspace.TeamWorkspace;
 import de.uniwue.zpd.dachs.larex.backend.exception.ResourceNotFoundException;
 import de.uniwue.zpd.dachs.larex.backend.service.security.AuthorizationPolicyService;
+import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceLinkedImagesService;
 import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -29,11 +30,14 @@ public class WorkspaceController {
 
     private final WorkspaceService workspaceService;
     private final AuthorizationPolicyService authorizationPolicyService;
+    private final WorkspaceLinkedImagesService workspaceLinkedImagesService;
 
     public WorkspaceController(WorkspaceService workspaceService,
-                               AuthorizationPolicyService authorizationPolicyService) {
+                               AuthorizationPolicyService authorizationPolicyService,
+                               WorkspaceLinkedImagesService workspaceLinkedImagesService) {
         this.workspaceService = workspaceService;
         this.authorizationPolicyService = authorizationPolicyService;
+        this.workspaceLinkedImagesService = workspaceLinkedImagesService;
     }
 
     /**
@@ -81,6 +85,15 @@ public class WorkspaceController {
         if (!authorizationPolicyService.canAccessWorkspace(workspaceId, userId)) {
             throw new SecurityException("Access denied to workspace: " + workspaceId);
         }
+        return ResponseEntity.ok(authorizationPolicyService.resolveWorkspaceCapabilities(workspaceId, userId));
+    }
+
+    @PutMapping("/{workspaceId}/linked-remote-images")
+    public ResponseEntity<de.uniwue.zpd.dachs.larex.backend.dto.AuthorizationCapabilitiesDto.WorkspaceCapabilities> setLinkedRemoteImages(
+            @PathVariable String workspaceId,
+            @RequestBody WorkspaceDto.LinkedRemoteImagesRequest request,
+            @AuthenticationPrincipal(expression = "subject") String userId) {
+        workspaceLinkedImagesService.setAllowLinkedRemoteImages(workspaceId, request.enabled(), userId);
         return ResponseEntity.ok(authorizationPolicyService.resolveWorkspaceCapabilities(workspaceId, userId));
     }
 

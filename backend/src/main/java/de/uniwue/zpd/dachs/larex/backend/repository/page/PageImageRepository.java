@@ -23,6 +23,13 @@ public interface PageImageRepository extends JpaRepository<PageImage, String> {
 
     List<PageImage> findByPageIdIn(Collection<String> pageIds);
 
+    @Query("SELECT pi.page.project.id FROM PageImage pi WHERE pi.id = :imageId")
+    java.util.Optional<String> findProjectIdById(@Param("imageId") String imageId);
+
+    @Query("SELECT pi.id FROM PageImage pi WHERE pi.page.project.id = :projectId AND pi.sourceKind = :sourceKind ORDER BY pi.page.sortOrder, pi.id")
+    List<String> findIdsByProjectIdAndSourceKind(@Param("projectId") String projectId,
+                                                 @Param("sourceKind") PageImage.SourceKind sourceKind);
+
     @Modifying
     @Query("DELETE FROM PageImage pi WHERE pi.page.id IN :pageIds")
     int deleteByPageIdIn(@Param("pageIds") Collection<String> pageIds);

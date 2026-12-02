@@ -43,7 +43,7 @@ class PageControllerWorkflowTest {
     void setUp() {
         controller = new PageController(pageService, null, pageFilterIndexService, pageIndexStatusReadService,
                 tagLookupService, null, null, null, null, null, pageOrderService,
-                pageTextConfidenceStatsService, pageWorkflowService, null);
+                pageTextConfidenceStatsService, pageWorkflowService, null, null);
         Project project = new Project();
         project.setId(PROJECT);
         page = new Page("Page", null, project);

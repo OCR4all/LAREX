@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.util.Base64;
 
@@ -74,7 +73,6 @@ class IiifImageDownloaderTest {
     private IiifImageDownloader downloader() {
         return new IiifImageDownloader(
                 mock(IiifRemoteRequestThrottler.class),
-                IiifRemoteUrlGuard.clientBuilder().build(),
                 new IiifRemoteUrlGuard(true)
         );
     }

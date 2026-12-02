@@ -13,11 +13,15 @@ import de.uniwue.zpd.dachs.larex.backend.repository.importing.IiifImportJobRepos
 import de.uniwue.zpd.dachs.larex.backend.repository.page.PageImageRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.page.PageRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.project.ProjectRepository;
+import com.maxnth.page4j.formats.SourceImage;
+import de.uniwue.zpd.dachs.larex.backend.service.importer.annotation.IiifAnnotationImporter;
+import de.uniwue.zpd.dachs.larex.backend.service.importer.annotation.IiifAnnotationSource;
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageFileWriteService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageWriteGuard;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.HierarchicalFileStorageService;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.ThumbnailService;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.WorkspaceQuotaGuardService;
+import de.uniwue.zpd.dachs.larex.backend.service.xml.SourceImages;
 import de.uniwue.zpd.dachs.larex.backend.service.notification.JobRealtimePublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -58,6 +63,8 @@ public class AsyncIiifImportProcessor {
     private final JobRealtimePublisher jobRealtimePublisher;
     private final PageWriteGuard pageWriteGuard;
     private final PageFileWriteService pageFileWriteService;
+    private final IiifAnnotationImporter annotationImporter;
+    private final IiifLinkedImageResolver linkedImageResolver;
 
     @Autowired
     public AsyncIiifImportProcessor(IiifImportJobRepository iiifImportJobRepository,
@@ -74,6 +81,8 @@ public class AsyncIiifImportProcessor {
                                     JobRealtimePublisher jobRealtimePublisher,
                                     PageWriteGuard pageWriteGuard,
                                     PageFileWriteService pageFileWriteService,
+                                    IiifAnnotationImporter annotationImporter,
+                                    IiifLinkedImageResolver linkedImageResolver,
                                     PlatformTransactionManager transactionManager) {
         this(
                 iiifImportJobRepository,
@@ -90,6 +99,8 @@ public class AsyncIiifImportProcessor {
                 jobRealtimePublisher,
                 pageWriteGuard,
                 pageFileWriteService,
+                annotationImporter,
+                linkedImageResolver,
                 transactionManager,
                 Clock.systemDefaultZone()
         );
@@ -109,8 +120,11 @@ public class AsyncIiifImportProcessor {
                              JobRealtimePublisher jobRealtimePublisher,
                              PageWriteGuard pageWriteGuard,
                              PageFileWriteService pageFileWriteService,
+                             IiifAnnotationImporter annotationImporter,
+                             IiifLinkedImageResolver linkedImageResolver,
                              PlatformTransactionManager transactionManager,
                              Clock clock) {
+        this.linkedImageResolver = linkedImageResolver;
         this.iiifImportJobRepository = iiifImportJobRepository;
         this.iiifImportJobItemRepository = iiifImportJobItemRepository;
         this.projectRepository = projectRepository;
@@ -125,6 +139,7 @@ public class AsyncIiifImportProcessor {
         this.jobRealtimePublisher = jobRealtimePublisher;
         this.pageWriteGuard = pageWriteGuard;
         this.pageFileWriteService = pageFileWriteService;
+        this.annotationImporter = annotationImporter;
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -164,13 +179,19 @@ public class AsyncIiifImportProcessor {
         }
         publishUpdate(job);
 
+        IiifAnnotationImporter.Session annotationSession = annotationImporter.session();
+        IiifAnnotationSource.Selection annotationSelection = IiifAnnotationSource.Selection.parse(job.getAnnotationSource());
         for (IiifJobCanvasPayload payload : readPayloads(job.getCanvasPayloadJson())) {
             IiifImportJob currentJob = refreshJob(jobId);
             requireOwnedJob(currentJob, workerId);
             if (hasResult(jobId, payload.index())) {
                 continue;
             }
-            processPayload(jobId, workerId, payload);
+            if (currentJob.getImageMode() == IiifImportJob.ImageMode.LINK) {
+                processLinkedPayload(jobId, workerId, currentJob.getWorkspaceId(), payload, annotationSession, annotationSelection);
+            } else {
+                processPayload(jobId, workerId, payload, annotationSession, annotationSelection);
+            }
         }
 
         IiifImportJob completedJob = transactionTemplate.execute(status -> {
@@ -191,7 +212,11 @@ public class AsyncIiifImportProcessor {
         }
     }
 
-    private void processPayload(String jobId, String workerId, IiifJobCanvasPayload payload) {
+    private void processPayload(String jobId,
+                                String workerId,
+                                IiifJobCanvasPayload payload,
+                                IiifAnnotationImporter.Session annotationSession,
+                                IiifAnnotationSource.Selection annotationSelection) {
         if ("KEEP_EXISTING".equals(payload.action())) {
             persistResult(jobId, workerId, skippedResult(payload, "Skipped because existing page was kept."), null);
             return;
@@ -222,10 +247,14 @@ public class AsyncIiifImportProcessor {
         }
 
         try (downloadedImage) {
-            pageFileWriteService.inTransaction(changes -> {
-                persistDownloadedCanvas(jobId, workerId, payload, downloadedImage, changes);
-                return null;
-            });
+            String imageFileName = buildOriginalFileName(payload.finalPageName(), downloadedImage.extension());
+            IiifAnnotationImporter.Prepared annotations = prepareAnnotations(
+                    annotationSession, annotationSelection, payload, imageFileName,
+                    SourceImages.read(downloadedImage.path()).orElse(null));
+            String pageId = pageFileWriteService.inTransaction(changes ->
+                    persistDownloadedCanvas(jobId, workerId, payload, downloadedImage, annotations, changes));
+            publishUpdate(refreshJob(jobId));
+            indexAnnotations(pageId, annotations);
         } catch (LeaseLostException | JobCancelledException e) {
             throw e;
         } catch (Exception e) {
@@ -234,28 +263,166 @@ public class AsyncIiifImportProcessor {
         }
     }
 
-    private void persistDownloadedCanvas(String jobId,
-                                         String workerId,
-                                         IiifJobCanvasPayload payload,
-                                         IiifImageDownloader.DownloadedImage downloadedImage,
-                                         PageFileWriteService.FileChanges changes) throws IOException {
+    private void processLinkedPayload(String jobId,
+                                      String workerId,
+                                      String workspaceId,
+                                      IiifJobCanvasPayload payload,
+                                      IiifAnnotationImporter.Session annotationSession,
+                                      IiifAnnotationSource.Selection annotationSelection) {
+        if ("KEEP_EXISTING".equals(payload.action())) {
+            persistResult(jobId, workerId, skippedResult(payload, "Skipped because existing page was kept."), null);
+            return;
+        }
+        try {
+            IiifLinkedImageResolver.LinkedImage linked = linkedImageResolver.resolve(workspaceId, payload);
+            String imageFileName = buildOriginalFileName(payload.finalPageName(), linked.extension());
+            IiifAnnotationImporter.Prepared annotations = prepareAnnotations(
+                    annotationSession, annotationSelection, payload, imageFileName,
+                    new SourceImage(linked.width(), linked.height(), 0, 0));
+            String pageId = pageFileWriteService.inTransaction(changes ->
+                    persistLinkedCanvas(jobId, workerId, payload, linked, imageFileName, annotations, changes));
+            publishUpdate(refreshJob(jobId));
+            indexAnnotations(pageId, annotations);
+        } catch (LeaseLostException | JobCancelledException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Failed to link IIIF canvas {} for job {}: {}", payload.canvasId(), jobId, e.getMessage());
+            persistResult(jobId, workerId, failedResult(payload, errorMessage(e)), null);
+        }
+    }
+
+    private String persistLinkedCanvas(String jobId,
+                                       String workerId,
+                                       IiifJobCanvasPayload payload,
+                                       IiifLinkedImageResolver.LinkedImage linked,
+                                       String imageFileName,
+                                       IiifAnnotationImporter.Prepared annotations,
+                                       PageFileWriteService.FileChanges changes) throws IOException {
         String lockReason = lockTargetPage(payload);
         IiifImportJob job = requireOwnedJob(jobId, workerId);
         if (hasResult(jobId, payload.index())) {
-            return;
+            return null;
         }
         if (lockReason != null) {
             persistResult(job, skippedResult(payload, lockReason), null);
-            return;
+            return null;
+        }
+        Project project = projectRepository.findById(job.getProjectId())
+                .orElseThrow(() -> new IllegalStateException("Project not found: " + job.getProjectId()));
+        Page page = resolvePage(project, payload);
+        replaceExistingIiifImages(page, changes);
+
+        PageImage pageImage = new PageImage(imageFileName, null, linked.mimeType(), 0L,
+                IiifImportService.IIIF_IMAGE_VARIANT, page.getName(), page);
+        pageImage.setSourceKind(PageImage.SourceKind.REMOTE);
+        pageImage.setRemoteUrl(linked.url());
+        pageImage.setRemoteServiceUrl(linked.serviceUrl());
+        pageImage.setRemoteServiceVersion(linked.serviceVersion());
+        pageImage.setWidth(linked.width());
+        pageImage.setHeight(linked.height());
+        pageImage.setImageType(linked.imageType());
+        pageImageRepository.save(pageImage);
+
+        applyIiifProvenance(page, payload);
+        String annotationOutcome = storeAnnotations(page, payload, annotations, job.getCreatedByUserId(), changes);
+        pageRepository.save(page);
+        IiifImportDto.ItemResult result = new IiifImportDto.ItemResult(
+                payload.canvasId(),
+                payload.canvasLabel(),
+                payload.index(),
+                payload.requestedPageName(),
+                page.getName(),
+                payload.action(),
+                "IMPORTED",
+                page.getId(),
+                "Linked canvas into page " + page.getName() + "." + annotationOutcome
+        );
+        persistResult(job, result, 0L);
+        return result.pageId();
+    }
+
+    private String persistDownloadedCanvas(String jobId,
+                                           String workerId,
+                                           IiifJobCanvasPayload payload,
+                                           IiifImageDownloader.DownloadedImage downloadedImage,
+                                           IiifAnnotationImporter.Prepared annotations,
+                                           PageFileWriteService.FileChanges changes) throws IOException {
+        String lockReason = lockTargetPage(payload);
+        IiifImportJob job = requireOwnedJob(jobId, workerId);
+        if (hasResult(jobId, payload.index())) {
+            return null;
+        }
+        if (lockReason != null) {
+            persistResult(job, skippedResult(payload, lockReason), null);
+            return null;
         }
         ensureActualBytesReserved(job, downloadedImage.sizeBytes());
         Project project = projectRepository.findById(job.getProjectId())
                 .orElseThrow(() -> new IllegalStateException("Project not found: " + job.getProjectId()));
-        persistResult(
-                job,
-                importDownloadedCanvas(project, payload, job.getCreatedByUserId(), downloadedImage, changes),
-                downloadedImage.sizeBytes()
-        );
+        IiifImportDto.ItemResult result = importDownloadedCanvas(
+                project, payload, job.getCreatedByUserId(), downloadedImage, annotations, changes);
+        persistResult(job, result, downloadedImage.sizeBytes());
+        return result.pageId();
+    }
+
+    private IiifAnnotationImporter.Prepared prepareAnnotations(IiifAnnotationImporter.Session session,
+                                                               IiifAnnotationSource.Selection selection,
+                                                               IiifJobCanvasPayload payload,
+                                                               String imageFileName,
+                                                               SourceImage image) {
+        if (selection == IiifAnnotationSource.Selection.NONE || "KEEP_EXISTING".equals(payload.action())) {
+            return null;
+        }
+        if (image == null) {
+            return IiifAnnotationImporter.Prepared.failed("Annotations were not imported because the image size is unknown.");
+        }
+        IiifCanvasSource source = payload.sourceOrEmpty();
+        return annotationImporter.prepare(session, source.annotations(), selection, new IiifAnnotationImporter.Target(
+                payload.canvasId(),
+                imageFileName,
+                image.width(),
+                image.height(),
+                source.canvasWidth(),
+                source.canvasHeight(),
+                image.xResolution(),
+                image.yResolution()));
+    }
+
+    private String storeAnnotations(Page page,
+                                    IiifJobCanvasPayload payload,
+                                    IiifAnnotationImporter.Prepared annotations,
+                                    String userId,
+                                    PageFileWriteService.FileChanges changes) throws IOException {
+        if (annotations == null) {
+            return "";
+        }
+        String outcome = annotationImporter.store(page, annotations, userId, "REPLACE".equals(payload.action()), changes);
+        if (annotations.status() == IiifAnnotationImporter.Status.READY) {
+            page.setExternalSourceMetadataJson(withAnnotationProvenance(page.getExternalSourceMetadataJson(), annotations));
+        }
+        return " " + outcome;
+    }
+
+    private String withAnnotationProvenance(String metadataJson, IiifAnnotationImporter.Prepared annotations) {
+        try {
+            ObjectNode metadata = metadataJson == null || metadataJson.isBlank()
+                    ? objectMapper.createObjectNode()
+                    : (ObjectNode) objectMapper.readTree(metadataJson);
+            metadata.put("annotationFormat", annotations.formatLabel());
+            if (annotations.source().url() != null) {
+                metadata.put("annotationSourceUrl", annotations.source().url());
+            }
+            return objectMapper.writeValueAsString(metadata);
+        } catch (JacksonException | ClassCastException e) {
+            return metadataJson;
+        }
+    }
+
+    private void indexAnnotations(String pageId, IiifAnnotationImporter.Prepared annotations) {
+        if (pageId == null || annotations == null || annotations.status() != IiifAnnotationImporter.Status.READY) {
+            return;
+        }
+        pageRepository.findById(pageId).ifPresent(annotationImporter::index);
     }
 
     private String lockTargetPage(IiifJobCanvasPayload payload) {
@@ -270,6 +437,7 @@ public class AsyncIiifImportProcessor {
                                                             IiifJobCanvasPayload payload,
                                                             String createdByUserId,
                                                             IiifImageDownloader.DownloadedImage downloadedImage,
+                                                            IiifAnnotationImporter.Prepared annotations,
                                                             PageFileWriteService.FileChanges changes)
             throws IOException {
         Page page = resolvePage(project, payload);
@@ -309,6 +477,7 @@ public class AsyncIiifImportProcessor {
         }
 
         applyIiifProvenance(page, payload);
+        String annotationOutcome = storeAnnotations(page, payload, annotations, createdByUserId, changes);
         pageRepository.save(page);
         return new IiifImportDto.ItemResult(
                 payload.canvasId(),
@@ -319,7 +488,7 @@ public class AsyncIiifImportProcessor {
                 payload.action(),
                 "IMPORTED",
                 page.getId(),
-                "Imported canvas into page " + page.getName()
+                "Imported canvas into page " + page.getName() + "." + annotationOutcome
         );
     }
 
@@ -568,6 +737,9 @@ public class AsyncIiifImportProcessor {
 
     private void releaseReservationIfNeeded(IiifImportJob job, boolean syncUsage) {
         if (job.isQuotaReservationReleased() || job.getReservedBytes() <= 0) {
+            if (syncUsage && job.getImageMode() == IiifImportJob.ImageMode.LINK) {
+                workspaceQuotaGuardService.syncUsage(job.getWorkspaceId());
+            }
             return;
         }
         if (syncUsage) {

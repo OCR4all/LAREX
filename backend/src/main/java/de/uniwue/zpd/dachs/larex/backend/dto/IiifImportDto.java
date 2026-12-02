@@ -48,7 +48,24 @@ public class IiifImportDto {
             Long estimatedBytes,
             List<String> warnings,
             String sourceManifestLabel,
-            Conflict conflict
+            Conflict conflict,
+            List<String> annotationKinds
+    ) {}
+
+    public record AnnotationAvailability(
+            String kind,
+            String label,
+            int canvasCount
+    ) {}
+
+    public record AnnotationSample(
+            String canvasLabel,
+            String source,
+            String format,
+            int regionCount,
+            int lineCount,
+            boolean imported,
+            String message
     ) {}
 
     public record PreviewResponse(
@@ -59,7 +76,9 @@ public class IiifImportDto {
             long estimatedStorageBytes,
             int unknownSizeCanvasCount,
             List<String> warnings,
-            List<CanvasPreview> canvases
+            List<CanvasPreview> canvases,
+            List<AnnotationAvailability> annotationAvailability,
+            AnnotationSample annotationSample
     ) {}
 
     public record PreviewJobResponse(
@@ -76,6 +95,8 @@ public class IiifImportDto {
             int unknownSizeCanvasCount,
             List<String> warnings,
             List<CanvasPreview> canvases,
+            List<AnnotationAvailability> annotationAvailability,
+            AnnotationSample annotationSample,
             String errorMessage,
             LocalDateTime created,
             LocalDateTime updated,
@@ -94,7 +115,9 @@ public class IiifImportDto {
             @NotBlank(message = "Preview token is required")
             String previewToken,
             List<String> selectedCanvasIds,
-            List<Resolution> resolutions
+            List<Resolution> resolutions,
+            String imageMode,
+            String annotationSource
     ) {}
 
     public record ItemResult(
@@ -125,6 +148,8 @@ public class IiifImportDto {
             int failedCanvases,
             int progressPercent,
             long estimatedStorageBytes,
+            String imageMode,
+            String annotationSource,
             ManifestSummary manifest,
             List<String> warnings,
             List<ItemResult> results,

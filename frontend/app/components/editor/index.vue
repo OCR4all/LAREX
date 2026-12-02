@@ -105,6 +105,7 @@ const canDisplayCanvasContent = computed(() => canShowCanvasContent.value || isA
 const showCanvasReadinessOverlay = computed(() => !canShowCanvasContent.value && !isActionResultTransitionVisible.value)
 const canvasReadinessLabel = computed(() => {
   if (hasImageLoadError.value) return 'Image could not be loaded'
+  if (isLoadingImage.value && linkedImageHost.value) return `Loading linked image from ${linkedImageHost.value}...`
   if (isLoadingImage.value && isLoadingAnnotations.value) return 'Loading image and annotations...'
   if (isLoadingImage.value) return 'Loading image...'
   if (isLoadingAnnotations.value) return 'Loading annotations...'
@@ -134,6 +135,23 @@ const projectId = computed(() => {
 })
 
 const canvasState = computed(() => editorStore.canvases?.[props.canvasId] ?? null)
+const displayedImageVariant = computed(() => {
+  const page = editorStore.getPage(pageId.value, projectId.value ?? undefined)
+  const variantId = canvasState.value?.imageVariantId
+  return page?.imageVariants.find(candidate => candidate.id === variantId) ?? page?.imageVariants[0] ?? null
+})
+const linkedImageHost = computed(() => displayedImageVariant.value?.linkedHost ?? null)
+const linkedImageUrl = computed(() => displayedImageVariant.value?.linkedUrl ?? null)
+
+async function copyLinkedImageUrl() {
+  if (!linkedImageUrl.value) return
+  try {
+    await navigator.clipboard.writeText(linkedImageUrl.value)
+    toast.add({ title: 'Link copied', color: 'success', icon: 'i-lucide-check' })
+  } catch {
+    toast.add({ title: 'Could not copy the link', color: 'error' })
+  }
+}
 const isComparisonCanvas = computed(() => Boolean(canvasState.value?.comparison))
 const canvasLabelSet = computed(() => {
   const currentProjectId = projectId.value
@@ -3021,6 +3039,64 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
           </div>
         </div>
       </Transition>
+
+      <UPopover
+        v-if="linkedImageHost && canDisplayCanvasContent"
+        :content="{ side: 'top', align: 'start', sideOffset: 6 }"
+      >
+        <UButton
+          icon="i-lucide-link"
+          size="sm"
+          square
+          class="absolute bottom-2.5 left-2.5 z-[950] shadow-sm backdrop-blur-sm"
+          :aria-label="`Linked image from ${linkedImageHost}`"
+          @pointerdown.stop
+        />
+
+        <template #content>
+          <div class="w-80 space-y-3 p-3">
+            <div class="flex items-start gap-2">
+              <UIcon name="i-lucide-link" class="mt-0.5 size-4 shrink-0 text-muted" />
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-highlighted">
+                  Linked image
+                </p>
+                <p class="text-xs text-muted">
+                  LAREX loads this image from <span class="font-medium text-default">{{ linkedImageHost }}</span> instead of storing a copy.
+                </p>
+              </div>
+            </div>
+            <template v-if="linkedImageUrl">
+              <p class="max-h-20 overflow-y-auto break-all rounded-sm bg-elevated px-2 py-1.5 font-mono text-xs text-muted select-all">
+                {{ linkedImageUrl }}
+              </p>
+              <div class="flex justify-end gap-2">
+                <UButton
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-copy"
+                  @click="copyLinkedImageUrl"
+                >
+                  Copy link
+                </UButton>
+                <UButton
+                  size="xs"
+                  color="neutral"
+                  variant="soft"
+                  icon="i-lucide-external-link"
+                  :to="linkedImageUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  external
+                >
+                  Open at source
+                </UButton>
+              </div>
+            </template>
+          </div>
+        </template>
+      </UPopover>
 
       <UPopover
         v-if="showCollaboratorsPopover"

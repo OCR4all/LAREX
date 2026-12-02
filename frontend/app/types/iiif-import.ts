@@ -41,6 +41,8 @@ export interface IiifImportJob {
   failedCanvases: number
   progressPercent: number
   estimatedStorageBytes: number
+  imageMode?: 'DOWNLOAD' | 'LINK'
+  annotationSource?: string
   manifest: IiifManifestSummary | null
   warnings: string[]
   results: IiifImportItemResult[]

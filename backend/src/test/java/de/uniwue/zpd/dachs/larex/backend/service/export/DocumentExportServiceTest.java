@@ -113,7 +113,8 @@ class DocumentExportServiceTest {
                         new PdfExportWriter()
                 ),
                 new OcrFormatExportWriter(annotationProcessingService),
-                new SpreadsheetExportWriter()
+                new SpreadsheetExportWriter(),
+                null
         );
         ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
         lenient().when(pageOrderService.projectOrderComparator())

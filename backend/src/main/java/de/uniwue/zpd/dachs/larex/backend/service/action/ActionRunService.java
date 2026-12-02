@@ -1647,7 +1647,8 @@ public class ActionRunService {
             var selected = selectImagesForPage(image.getPage().getId(), pageImageRepository.findByPageId(image.getPage().getId()),
                     payloadService.readImageVariantSelection(payloadService.readObjectMap(run.getParametersJson())), inputRequirements.images());
             if (selected.stream().noneMatch(file -> fileId.equals(file.getId()))) throw new SecurityException("Image is not selected or has an incompatible type");
-            return new MachineFile(image.getFilePath(), image.getFileName(), image.getMimeType());
+            return new MachineFile(image.getFilePath(), image.getFileName(), image.getMimeType(),
+                    image.isRemote() ? image : null);
         }
         if ("xml".equals(type)) {
             if (!inputRequirements.xml().accepts(target)) {
@@ -4421,7 +4422,11 @@ public class ActionRunService {
         return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
 
-    public record MachineFile(String storagePath, String fileName, String mimeType) {}
+    public record MachineFile(String storagePath, String fileName, String mimeType, PageImage linkedImage) {
+        public MachineFile(String storagePath, String fileName, String mimeType) {
+            this(storagePath, fileName, mimeType, null);
+        }
+    }
 
     private static class RenamedMultipartFile implements MultipartFile {
         private final MultipartFile delegate;

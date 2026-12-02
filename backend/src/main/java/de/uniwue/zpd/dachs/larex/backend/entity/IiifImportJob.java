@@ -25,6 +25,11 @@ public class IiifImportJob {
         MANIFEST_FILE
     }
 
+    public enum ImageMode {
+        DOWNLOAD,
+        LINK
+    }
+
     public enum Status {
         PENDING,
         IMPORTING,
@@ -77,6 +82,13 @@ public class IiifImportJob {
 
     @Column(nullable = false, name = "quota_reservation_released")
     private boolean quotaReservationReleased = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, name = "image_mode", length = 16)
+    private ImageMode imageMode = ImageMode.DOWNLOAD;
+
+    @Column(nullable = false, name = "annotation_source", length = 16)
+    private String annotationSource = "NONE";
 
     @Column(name = "manifest_summary_json", columnDefinition = "TEXT")
     private String manifestSummaryJson;
@@ -357,5 +369,21 @@ public class IiifImportJob {
         } else {
             importLog = importLog + "\n" + message;
         }
+    }
+
+    public ImageMode getImageMode() {
+        return imageMode;
+    }
+
+    public void setImageMode(ImageMode imageMode) {
+        this.imageMode = imageMode;
+    }
+
+    public String getAnnotationSource() {
+        return annotationSource;
+    }
+
+    public void setAnnotationSource(String annotationSource) {
+        this.annotationSource = annotationSource;
     }
 }

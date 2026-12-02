@@ -39,6 +39,17 @@ public class AdminIiifSettingsController {
         ));
     }
 
+    @PutMapping("/linked-images")
+    public ResponseEntity<IiifSettingsDto.Response> updateLinkedImages(
+            Authentication authentication,
+            @Valid @RequestBody IiifSettingsDto.LinkedImagesUpdateRequest request) {
+        return ResponseEntity.ok(settingsService.updateLinkedImages(
+                request.enabled(),
+                request.allowedHosts(),
+                resolveActorUserId(authentication)
+        ));
+    }
+
     private String resolveActorUserId(Authentication authentication) {
         if (authentication == null) {
             return "unknown";

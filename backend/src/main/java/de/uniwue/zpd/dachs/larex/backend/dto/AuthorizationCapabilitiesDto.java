@@ -14,7 +14,10 @@ public class AuthorizationCapabilitiesDto {
             boolean canReviewPages,
             boolean canEditPageName,
             boolean canEditPageDescription,
-            boolean canEditPageTags
+            boolean canEditPageTags,
+            boolean linkedRemoteImagesAvailable,
+            boolean linkedRemoteImagesEnabled,
+            boolean canLinkRemoteImages
     ) {}
 
     public record ProjectCapabilities(

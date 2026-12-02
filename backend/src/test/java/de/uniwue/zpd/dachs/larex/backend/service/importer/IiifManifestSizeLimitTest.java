@@ -14,6 +14,7 @@ import de.uniwue.zpd.dachs.larex.backend.service.notification.JobRealtimePublish
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageOrderService;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.WorkspaceQuotaGuardService;
 import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceAccessService;
+import de.uniwue.zpd.dachs.larex.backend.service.importer.annotation.IiifAnnotationImporter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.task.TaskExecutor;
@@ -88,7 +89,9 @@ class IiifManifestSizeLimitTest {
                 mock(IiifImportJobItemRepository.class), mock(WorkspaceAccessService.class),
                 mock(WorkspaceQuotaGuardService.class), mock(PageOrderService.class),
                 mock(IiifImportQueueService.class), mock(IiifRemoteRequestThrottler.class), new ObjectMapper(),
-                mock(TaskExecutor.class), mock(JobRealtimePublisher.class), new IiifRemoteUrlGuard(true), properties);
+                mock(TaskExecutor.class), mock(JobRealtimePublisher.class), new IiifRemoteUrlGuard(true),
+                mock(IiifAnnotationImporter.class),
+                mock(de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceLinkedImagesService.class), properties);
         return service.previewFromManifestUrl("workspace", "project", "user", new IiifImportDto.PreviewRequest(url));
     }
 

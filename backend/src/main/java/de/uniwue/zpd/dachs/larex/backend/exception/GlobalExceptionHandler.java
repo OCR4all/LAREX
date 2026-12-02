@@ -51,6 +51,15 @@ public class GlobalExceptionHandler {
                 request.getRequestURI(), List.of(), "IMAGE_PRESENTATION_FAILED"));
     }
 
+    @ExceptionHandler(de.uniwue.zpd.dachs.larex.backend.service.image.source.LinkedImageException.class)
+    public ResponseEntity<ErrorResponseDto> handleLinkedImage(
+            de.uniwue.zpd.dachs.larex.backend.service.image.source.LinkedImageException error, HttpServletRequest request) {
+        var response = ResponseEntity.status(error.status()).header("Cache-Control", "no-store");
+        if (error.status() == 503) response.header("Retry-After", "2");
+        return response.body(new ErrorResponseDto(error.status(), "Linked image unavailable", error.getMessage(),
+                request.getRequestURI(), List.of(), "LINKED_IMAGE_" + error.reason().name()));
+    }
+
     @ExceptionHandler(InvalidPageXmlException.class)
     public ResponseEntity<ErrorResponseDto> handleInvalidPageXml(
             InvalidPageXmlException error, HttpServletRequest request) {

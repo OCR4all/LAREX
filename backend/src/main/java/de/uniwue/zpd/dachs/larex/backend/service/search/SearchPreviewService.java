@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.search;
 
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.uniwue.zpd.dachs.larex.backend.dto.page.core.PageDto;
@@ -49,12 +50,16 @@ public class SearchPreviewService {
             .expireAfterWrite(Duration.ofMinutes(10))
             .build();
 
+    private final PageImageSourceService pageImageSources;
+
     public SearchPreviewService(PageService pageService,
                                 AnnotationProcessingService annotationProcessingService,
-                                UploadPathService uploadPathService) {
+                                UploadPathService uploadPathService,
+                                PageImageSourceService pageImageSources) {
         this.pageService = pageService;
         this.annotationProcessingService = annotationProcessingService;
         this.uploadPathService = uploadPathService;
+        this.pageImageSources = pageImageSources;
     }
 
     public PreviewImage getTextPreview(String projectId,
@@ -85,14 +90,27 @@ public class SearchPreviewService {
                 return null;
             }
 
-            Path imagePath = uploadPathService.resolve(image.getFilePath());
-            if (!Files.exists(imagePath)) {
-                return null;
-            }
-
-            BufferedImage source = ImageIO.read(imagePath.toFile());
-            if (source == null) {
-                return null;
+            BufferedImage source = null;
+            int imageWidth;
+            int imageHeight;
+            if (image.isRemote()) {
+                var dimensions = PageImageSourceService.storedDimensions(image).orElse(null);
+                if (dimensions == null) {
+                    return null;
+                }
+                imageWidth = dimensions.width();
+                imageHeight = dimensions.height();
+            } else {
+                Path imagePath = uploadPathService.resolve(image.getFilePath());
+                if (!Files.exists(imagePath)) {
+                    return null;
+                }
+                source = ImageIO.read(imagePath.toFile());
+                if (source == null) {
+                    return null;
+                }
+                imageWidth = source.getWidth();
+                imageHeight = source.getHeight();
             }
 
             PageDto pageDto = annotationProcessingService.parseHeadXmlToAnnotation(pageId);
@@ -104,23 +122,29 @@ public class SearchPreviewService {
             }
 
             PolygonDto.BoundingBoxDto box = polygon.getBoundingBox();
-            int minX = CoordinateUtils.worldToPixelX(box.x(), source.getWidth());
-            int minY = CoordinateUtils.worldToPixelY(box.y() + box.height(), source.getHeight());
-            int maxX = CoordinateUtils.worldToPixelX(box.x() + box.width(), source.getWidth());
-            int maxY = CoordinateUtils.worldToPixelY(box.y(), source.getHeight());
+            int minX = CoordinateUtils.worldToPixelX(box.x(), imageWidth);
+            int minY = CoordinateUtils.worldToPixelY(box.y() + box.height(), imageHeight);
+            int maxX = CoordinateUtils.worldToPixelX(box.x() + box.width(), imageWidth);
+            int maxY = CoordinateUtils.worldToPixelY(box.y(), imageHeight);
 
             int paddingX = Math.max(24, (int) Math.round((maxX - minX) * 0.15));
             int paddingY = Math.max(18, (int) Math.round((maxY - minY) * 0.25));
 
             int cropX = Math.max(0, minX - paddingX);
             int cropY = Math.max(0, minY - paddingY);
-            int cropWidth = Math.min(source.getWidth() - cropX, Math.max(1, (maxX - minX) + (paddingX * 2)));
-            int cropHeight = Math.min(source.getHeight() - cropY, Math.max(1, (maxY - minY) + (paddingY * 2)));
+            int cropWidth = Math.min(imageWidth - cropX, Math.max(1, (maxX - minX) + (paddingX * 2)));
+            int cropHeight = Math.min(imageHeight - cropY, Math.max(1, (maxY - minY) + (paddingY * 2)));
             if (cropWidth <= 0 || cropHeight <= 0) {
                 return null;
             }
 
-            BufferedImage preview = renderAnnotatedPreview(source, polygon, cropX, cropY, cropWidth, cropHeight);
+            Pixels pixels = image.isRemote()
+                    ? linkedPixels(image, cropX, cropY, cropWidth, cropHeight)
+                    : new Pixels(source, cropX, cropY, cropWidth, cropHeight);
+            if (pixels == null) {
+                return null;
+            }
+            BufferedImage preview = renderAnnotatedPreview(pixels, imageWidth, imageHeight, polygon, cropX, cropY, cropWidth, cropHeight);
             BufferedImage scaled = Thumbnails.of(preview)
                     .size(640, 220)
                     .keepAspectRatio(true)
@@ -135,7 +159,23 @@ public class SearchPreviewService {
         }
     }
 
-    private BufferedImage renderAnnotatedPreview(BufferedImage source,
+    private record Pixels(BufferedImage image, int x, int y, int width, int height) {
+    }
+
+    private Pixels linkedPixels(PageImage image, int cropX, int cropY, int cropWidth, int cropHeight) throws java.io.IOException {
+        var region = pageImageSources.region(image,
+                new PageImageSourceService.Region(cropX, cropY, cropWidth, cropHeight), 1280);
+        if (region.isPresent()) {
+            BufferedImage pixels = ImageIO.read(region.get().path().toFile());
+            return pixels == null ? null : new Pixels(pixels, 0, 0, pixels.getWidth(), pixels.getHeight());
+        }
+        BufferedImage full = ImageIO.read(pageImageSources.localFile(image).toFile());
+        return full == null ? null : new Pixels(full, cropX, cropY, cropWidth, cropHeight);
+    }
+
+    private BufferedImage renderAnnotatedPreview(Pixels source,
+                                                 int imageWidth,
+                                                 int imageHeight,
                                                  PolygonDto polygon,
                                                  int cropX,
                                                  int cropY,
@@ -148,19 +188,19 @@ public class SearchPreviewService {
             graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             graphics.drawImage(
-                    source,
+                    source.image(),
                     0,
                     0,
                     cropWidth,
                     cropHeight,
-                    cropX,
-                    cropY,
-                    cropX + cropWidth,
-                    cropY + cropHeight,
+                    source.x(),
+                    source.y(),
+                    source.x() + source.width(),
+                    source.y() + source.height(),
                     null
             );
 
-            Polygon overlayPolygon = toPixelPolygon(polygon, source.getWidth(), source.getHeight(), cropX, cropY);
+            Polygon overlayPolygon = toPixelPolygon(polygon, imageWidth, imageHeight, cropX, cropY);
             if (overlayPolygon == null || overlayPolygon.npoints < 2) {
                 return preview;
             }

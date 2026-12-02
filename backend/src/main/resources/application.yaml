@@ -225,9 +225,19 @@ larex:
     max-image-download-bytes: ${LAREX_IIIF_MAX_IMAGE_DOWNLOAD_BYTES:536870912}
     # Hard cap for one IIIF manifest or collection response (default: 64 MiB).
     max-manifest-bytes: ${LAREX_IIIF_MAX_MANIFEST_BYTES:67108864}
+    # Hard cap for one linked annotation document (ALTO, hOCR, PAGE XML or annotation list; default: 32 MiB).
+    max-annotation-bytes: ${LAREX_IIIF_MAX_ANNOTATION_BYTES:33554432}
     # Allow manifest/image URLs that resolve to loopback or private network addresses.
     # Keep disabled unless your IIIF servers are only reachable on an internal network.
     allow-private-network-hosts: ${LAREX_IIIF_ALLOW_PRIVATE_NETWORK_HOSTS:false}
+    # Linked images stay on the IIIF server and are fetched through LAREX when viewed.
+    # Instance switch: while false, admins cannot enable linking and linked images are not served.
+    linked-images:
+      cache-dir: ${LAREX_IIIF_LINKED_IMAGES_CACHE_DIR:}
+      cache-max-bytes: ${LAREX_IIIF_LINKED_IMAGES_CACHE_MAX_BYTES:10737418240}
+      cache-ttl-hours: ${LAREX_IIIF_LINKED_IMAGES_CACHE_TTL_HOURS:168}
+      max-concurrent-fetches: ${LAREX_IIIF_LINKED_IMAGES_MAX_CONCURRENT_FETCHES:8}
+      fetch-timeout-ms: ${LAREX_IIIF_LINKED_IMAGES_FETCH_TIMEOUT_MS:60000}
     preview-async:
       core-pool-size: ${LAREX_IIIF_PREVIEW_ASYNC_CORE_POOL:2}
       max-pool-size: ${LAREX_IIIF_PREVIEW_ASYNC_MAX_POOL:4}

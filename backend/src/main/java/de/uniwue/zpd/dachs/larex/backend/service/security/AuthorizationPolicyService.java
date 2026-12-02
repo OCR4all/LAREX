@@ -8,6 +8,7 @@ import de.uniwue.zpd.dachs.larex.backend.entity.WorkspaceMember;
 import de.uniwue.zpd.dachs.larex.backend.entity.workspace.AbstractWorkspace;
 import de.uniwue.zpd.dachs.larex.backend.repository.workspace.WorkspaceMemberRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.workspace.WorkspaceQueryService;
+import de.uniwue.zpd.dachs.larex.backend.service.admin.IiifSettingsService;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -18,13 +19,16 @@ public class AuthorizationPolicyService {
     private final WorkspaceQueryService workspaceQueryService;
     private final WorkspaceMemberRepository workspaceMemberRepository;
     private final GlobalAdminService globalAdminService;
+    private final IiifSettingsService iiifSettingsService;
 
     public AuthorizationPolicyService(WorkspaceQueryService workspaceQueryService,
                                       WorkspaceMemberRepository workspaceMemberRepository,
-                                      GlobalAdminService globalAdminService) {
+                                      GlobalAdminService globalAdminService,
+                                      IiifSettingsService iiifSettingsService) {
         this.workspaceQueryService = workspaceQueryService;
         this.workspaceMemberRepository = workspaceMemberRepository;
         this.globalAdminService = globalAdminService;
+        this.iiifSettingsService = iiifSettingsService;
     }
 
     public boolean isGlobalAdmin() {
@@ -163,6 +167,8 @@ public class AuthorizationPolicyService {
         boolean canSetPresets = canSetPresets(workspaceId, userId);
         boolean canReviewPages = canReviewPages(workspaceId, userId);
         AuthorizationCapabilitiesDto.PageMetadataPermissions metadata = resolvePageMetadataPermissions(workspaceId, userId);
+        boolean linkedAvailable = iiifSettingsService.isLinkedImagesEnabled();
+        boolean linkedEnabled = resolveWorkspace(workspaceId).map(AbstractWorkspace::isAllowLinkedRemoteImages).orElse(true);
 
         return new AuthorizationCapabilitiesDto.WorkspaceCapabilities(
                 canAdminWorkspace,
@@ -176,8 +182,17 @@ public class AuthorizationPolicyService {
                 canReviewPages,
                 metadata.canEditName(),
                 metadata.canEditDescription(),
-                metadata.canEditTags()
+                metadata.canEditTags(),
+                linkedAvailable,
+                linkedEnabled,
+                linkedAvailable && linkedEnabled && canManageProjects
         );
+    }
+
+    public boolean canLinkRemoteImages(String workspaceId, String userId) {
+        return iiifSettingsService.isLinkedImagesEnabled()
+                && resolveWorkspace(workspaceId).map(AbstractWorkspace::isAllowLinkedRemoteImages).orElse(true)
+                && canManageProjects(workspaceId, userId);
     }
 
     public AuthorizationCapabilitiesDto.ProjectCapabilities resolveProjectCapabilities(Project project, String userId) {

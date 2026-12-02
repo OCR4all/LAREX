@@ -44,7 +44,9 @@ class ActionIntegrationSnapshotServiceTest {
         when(metadata.typeOf(any(DatasetItemCopyFile.class))).thenAnswer(call -> ((DatasetItemCopyFile) call.getArgument(0)).getImageType());
         service = new ActionTrainingSnapshotService(datasets, items, pages,
                 images, xmls, trainingInputs, mock(WorkspaceAccessService.class),
-                new UploadPathService(properties), quota, refresh, snapshots, metadata);
+                new UploadPathService(properties), quota, refresh, snapshots, metadata,
+                new de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService(
+                        new UploadPathService(properties), null, null, null));
         run = new ActionRun(); run.setId("integration-run"); run.setWorkspaceId("workspace");
         run.setProjectId("project"); run.setKind(ActionRun.Kind.INTEGRATION);
         Files.writeString(root.resolve("source.xml"), "original xml");

@@ -41,6 +41,12 @@ const queue: Job[] = []
 let active = 0
 const CACHE_BYTES = 64 * 1024 * 1024
 const CACHE_TTL = 60_000
+const linkedImageMessages: Record<number, string> = {
+  403: 'Linked images are turned off, or this image\'s host is not allowed.',
+  409: 'This linked image changed at its source and no longer matches the page\'s annotations.',
+  502: 'The source of this linked image could not be reached. Try again later.',
+  503: 'Too many linked images are loading right now. Try again shortly.'
+}
 const abortError = () => new DOMException('Image load cancelled', 'AbortError')
 
 function decodeImage(src: string, signal: AbortSignal): Promise<HTMLImageElement> {
@@ -101,7 +107,10 @@ async function fetchImage(job: Job): Promise<EditorImage> {
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
-    throw new Error(data.statusMessage || data.message || `Unable to load image (${response.status})`)
+    const linked = typeof data.code === 'string' && data.code.startsWith('LINKED_IMAGE_')
+    throw new Error(data.statusMessage || data.message
+      || (linked ? linkedImageMessages[response.status] : undefined)
+      || `Unable to load image (${response.status})`)
   }
   const width = Number(response.headers.get('X-Original-Width'))
   const height = Number(response.headers.get('X-Original-Height'))

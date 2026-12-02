@@ -4,6 +4,7 @@ import de.uniwue.zpd.dachs.larex.backend.entity.Page;
 import de.uniwue.zpd.dachs.larex.backend.entity.PageImage;
 import de.uniwue.zpd.dachs.larex.backend.entity.Project;
 import de.uniwue.zpd.dachs.larex.backend.service.image.ImagePresentationService;
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -14,7 +15,35 @@ import static org.mockito.Mockito.*;
 class ImagePresentationControllerTest {
     private final PageService pages = mock(PageService.class);
     private final ImagePresentationService presentations = mock(ImagePresentationService.class);
-    private final ImagePresentationController controller = new ImagePresentationController(pages, presentations);
+    private final PageImageSourceService sources = mock(PageImageSourceService.class);
+    private final ImagePresentationController controller = new ImagePresentationController(pages, presentations, sources);
+
+    @Test
+    void servesLinkedRenditionWithStoredOriginalDimensions() throws Exception {
+        var project = new Project();
+        project.setId("project-1");
+        var page = new Page();
+        page.setProject(project);
+        var image = new PageImage();
+        image.setPage(page);
+        image.setSourceKind(PageImage.SourceKind.REMOTE);
+        image.setRemoteUrl("https://iiif.example.org/a/full/full/0/default.jpg");
+        image.setRemoteServiceUrl("https://iiif.example.org/a");
+        image.setWidth(4000);
+        image.setHeight(6000);
+        when(pages.getImageById("image-1", "user-1")).thenReturn(image);
+        var rendition = java.nio.file.Files.createTempFile("rendition", ".jpg");
+        java.nio.file.Files.write(rendition, new byte[]{1, 2, 3});
+        when(sources.rendition(image, 1600)).thenReturn(java.util.Optional.of(
+                new PageImageSourceService.Rendition(rendition, "image/png")));
+
+        var response = controller.getPresentation("project-1", "image-1", ImagePresentationService.Size.overview, "user-1");
+
+        assertThat(response.getHeaders().getFirst("X-Original-Width")).isEqualTo("4000");
+        assertThat(response.getHeaders().getFirst("X-Original-Height")).isEqualTo("6000");
+        verify(presentations, never()).get(anyString(), any());
+        java.nio.file.Files.deleteIfExists(rendition);
+    }
 
     @Test
     void authorizesImageAndProjectBeforeAccessingCache() throws Exception {

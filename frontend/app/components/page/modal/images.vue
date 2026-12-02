@@ -32,6 +32,11 @@ type PageImage = {
   variant: string
   baseName: string
   created: string
+  sourceKind?: 'MANAGED' | 'REMOTE'
+  sourceHost?: string | null
+  remoteUrl?: string | null
+  width?: number | null
+  height?: number | null
 }
 
 const imageTypeLabels: Record<ImageType, string> = {
@@ -322,6 +327,36 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`
 }
 
+function isLinked(image: PageImage | null | undefined) {
+  return image?.sourceKind === 'REMOTE'
+}
+
+function sizeLabel(image: PageImage) {
+  return isLinked(image) ? 'Linked' : formatFileSize(image.fileSize)
+}
+
+const materializingImageIds = ref<Set<string>>(new Set())
+
+async function materializeImage(image: PageImage) {
+  materializingImageIds.value = new Set(materializingImageIds.value).add(image.id)
+  try {
+    await $fetch(`/api/projects/${props.projectId}/linked-images/${image.id}/materialize`, { method: 'POST' })
+    hasChanges.value = true
+    toast.add({ title: 'Image downloaded into LAREX', color: 'success' })
+    await fetchPageImages()
+  } catch (requestError: unknown) {
+    showApiErrorToast({
+      title: 'Could not download the linked image',
+      error: requestError,
+      fallback: 'The image could not be downloaded from its source.'
+    })
+  } finally {
+    const next = new Set(materializingImageIds.value)
+    next.delete(image.id)
+    materializingImageIds.value = next
+  }
+}
+
 function getImageCardItems(image: PageImage): DropdownMenuItem[] {
   const items: DropdownMenuItem[] = [
     {
@@ -330,6 +365,24 @@ function getImageCardItems(image: PageImage): DropdownMenuItem[] {
       onSelect: () => downloadImage(image)
     }
   ]
+
+  if (isLinked(image) && image.remoteUrl && /^https?:\/\//i.test(image.remoteUrl)) {
+    const remoteUrl = image.remoteUrl
+    items.push({
+      label: `Open at ${image.sourceHost ?? 'source'}`,
+      icon: 'i-lucide-external-link',
+      onSelect: () => { window.open(remoteUrl, '_blank', 'noopener,noreferrer') }
+    })
+  }
+
+  if (isLinked(image) && canDeleteCurrentPageImages.value && !isSelectionMode.value) {
+    items.push({
+      label: 'Download to LAREX',
+      icon: 'i-lucide-hard-drive-download',
+      disabled: materializingImageIds.value.has(image.id),
+      onSelect: () => materializeImage(image)
+    })
+  }
 
   if (canDeleteCurrentPageImages.value && !isSelectionMode.value) {
     items.push({
@@ -759,8 +812,10 @@ useEventListener('keydown', handleKeyDown)
                     color="neutral"
                     variant="soft"
                     class="shrink-0 rounded-full bg-black/35 text-white tabular-nums backdrop-blur-sm"
+                    :title="isLinked(image) ? `Loaded from ${image.sourceHost ?? 'its source'} when opened` : undefined"
                   >
-                    {{ formatFileSize(image.fileSize) }}
+                    <UIcon v-if="isLinked(image)" name="i-lucide-link" class="size-3" />
+                    {{ sizeLabel(image) }}
                   </UBadge>
                 </div>
                 <div class="mt-1 flex items-center justify-between gap-3">
@@ -878,7 +933,7 @@ useEventListener('keydown', handleKeyDown)
                 <button
                   type="button"
                   class="flex items-center gap-2 p-2 rounded-sm text-white hover:bg-white/20 transition-colors"
-                  :title="lightboxOriginal ? 'Current image: Full Resolution. Click to switch to Preview.' : `Current image: Preview. Click to load Full Resolution (${formatFileSize(lightboxImage.fileSize)}).`"
+                  :title="lightboxOriginal ? 'Current image: Full Resolution. Click to switch to Preview.' : `Current image: Preview. Click to load Full Resolution (${sizeLabel(lightboxImage)}).`"
                   :aria-label="`Image resolution: ${lightboxOriginal ? 'Full Resolution' : 'Preview'}`"
                   :aria-pressed="lightboxOriginal"
                   :class="{ 'bg-white/20': lightboxOriginal }"
@@ -1012,7 +1067,7 @@ useEventListener('keydown', handleKeyDown)
 
             <div class="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/50 backdrop-blur rounded-sm px-3 py-2 pointer-events-none">
               <p class="text-white text-xs">
-                {{ lightboxImage.fileName }} · {{ formatFileSize(lightboxImage.fileSize) }}
+                {{ lightboxImage.fileName }} · {{ isLinked(lightboxImage) ? `Linked from ${lightboxImage.sourceHost ?? 'source'}` : formatFileSize(lightboxImage.fileSize) }}
               </p>
             </div>
           </div>

@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.importer;
 
+import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceLinkedImagesService;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -20,6 +21,9 @@ import de.uniwue.zpd.dachs.larex.backend.repository.page.PageImageRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.page.PageRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.project.ProjectRepository;
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageOrderService;
+import de.uniwue.zpd.dachs.larex.backend.service.importer.annotation.IiifAnnotationDiscovery;
+import de.uniwue.zpd.dachs.larex.backend.service.importer.annotation.IiifAnnotationImporter;
+import de.uniwue.zpd.dachs.larex.backend.service.importer.annotation.IiifAnnotationSource;
 import de.uniwue.zpd.dachs.larex.backend.service.notification.JobRealtimePublisher;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.WorkspaceQuotaGuardService;
 import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceAccessService;
@@ -37,10 +41,7 @@ import java.io.InputStream;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.net.http.HttpTimeoutException;
+import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -97,8 +98,9 @@ public class IiifImportService {
     private final ObjectMapper objectMapper;
     private final TaskExecutor previewTaskExecutor;
     private final JobRealtimePublisher jobRealtimePublisher;
-    private final HttpClient httpClient;
     private final IiifRemoteUrlGuard urlGuard;
+    private final IiifAnnotationImporter annotationImporter;
+    private final WorkspaceLinkedImagesService workspaceLinkedImagesService;
     private final long maxManifestBytes;
     private final Cache<String, IiifPreviewSession> previewCache;
     private final Cache<String, IiifPreviewJobState> previewJobCache;
@@ -117,7 +119,10 @@ public class IiifImportService {
                              @Qualifier("iiifPreviewTaskExecutor") TaskExecutor previewTaskExecutor,
                              JobRealtimePublisher jobRealtimePublisher,
                              IiifRemoteUrlGuard urlGuard,
+                             IiifAnnotationImporter annotationImporter,
+                             WorkspaceLinkedImagesService workspaceLinkedImagesService,
                              IiifProperties iiifProperties) {
+        this.workspaceLinkedImagesService = workspaceLinkedImagesService;
         this.projectRepository = projectRepository;
         this.pageRepository = pageRepository;
         this.pageImageRepository = pageImageRepository;
@@ -132,10 +137,8 @@ public class IiifImportService {
         this.previewTaskExecutor = previewTaskExecutor;
         this.jobRealtimePublisher = jobRealtimePublisher;
         this.urlGuard = urlGuard;
+        this.annotationImporter = annotationImporter;
         this.maxManifestBytes = iiifProperties.getMaxManifestBytes();
-        this.httpClient = IiifRemoteUrlGuard.clientBuilder()
-                .connectTimeout(HTTP_TIMEOUT)
-                .build();
         this.previewCache = Caffeine.newBuilder()
                 .expireAfterWrite(PREVIEW_CACHE_TTL)
                 .maximumSize(256)
@@ -290,6 +293,8 @@ public class IiifImportService {
             throw new IllegalArgumentException("An IIIF import is already running for this project.");
         }
 
+        IiifImportJob.ImageMode imageMode = parseImageMode(request.imageMode());
+        IiifAnnotationSource.Selection annotationSource = IiifAnnotationSource.Selection.parse(request.annotationSource());
         List<IiifJobCanvasPayload> payloads = materializeJobPayloads(project, previewSession, request.selectedCanvasIds(), request.resolutions());
         return createImportJob(
                 workspaceId,
@@ -300,6 +305,8 @@ public class IiifImportService {
                 previewSession.manifest(),
                 previewSession.warnings(),
                 payloads,
+                imageMode,
+                annotationSource,
                 "IIIF import job created"
         );
     }
@@ -354,6 +361,8 @@ public class IiifImportService {
                 manifest,
                 warnings,
                 retryPayloads,
+                sourceJob.getImageMode(),
+                IiifAnnotationSource.Selection.parse(sourceJob.getAnnotationSource()),
                 "IIIF retry job created from failed canvases of job " + sourceJob.getId()
         );
     }
@@ -498,16 +507,23 @@ public class IiifImportService {
                                                       IiifImportDto.ManifestSummary manifest,
                                                       List<String> warnings,
                                                       List<IiifJobCanvasPayload> payloads,
+                                                      IiifImportJob.ImageMode imageMode,
+                                                      IiifAnnotationSource.Selection annotationSource,
                                                       String logMessage) {
         if (payloads.isEmpty()) {
             throw new IllegalArgumentException("No IIIF canvases are selected for import.");
         }
 
+        boolean linked = imageMode == IiifImportJob.ImageMode.LINK;
+        if (linked && !workspaceLinkedImagesService.allowsLinking(workspaceId)) {
+            throw new IllegalArgumentException(
+                    "Linking images is not enabled for this workspace. Choose \"Download into LAREX\" or ask a curator to allow linked images.");
+        }
         boolean canReviewPages = workspaceAccessService.canReviewPages(workspaceId, userId);
         List<IiifJobCanvasPayload> jobPayloads = payloads.stream()
                 .map(payload -> payload.withCanReviewPages(canReviewPages))
                 .toList();
-        long estimatedBytes = payloads.stream()
+        long estimatedBytes = linked ? 0L : payloads.stream()
                 .filter(payload -> !"KEEP_EXISTING".equals(payload.action()))
                 .mapToLong(payload -> payload.estimatedBytes() == null ? UNKNOWN_IMAGE_SIZE_ESTIMATE_BYTES : payload.estimatedBytes())
                 .sum();
@@ -520,6 +536,8 @@ public class IiifImportService {
             job.setCreatedByUserId(userId);
             job.setSourceType(sourceType);
             job.setSourceReference(sourceReference);
+            job.setImageMode(imageMode == null ? IiifImportJob.ImageMode.DOWNLOAD : imageMode);
+            job.setAnnotationSource(annotationSource.name());
             job.setStatus(IiifImportJob.Status.PENDING);
             job.setTotalCanvases(payloads.size());
             job.setEstimatedStorageBytes(estimatedBytes);
@@ -561,6 +579,10 @@ public class IiifImportService {
             progressSink.onManifestParsed(parsedManifest.manifest(), parsedManifest.canvases().size(), importableCanvasCount, warnings);
         }
         List<IiifPreviewCanvas> canvases = enrichCanvases(projectId, parsedManifest, progressSink);
+        List<IiifImportDto.AnnotationAvailability> annotationAvailability = annotationAvailability(canvases);
+        IiifImportDto.AnnotationSample annotationSample = annotationAvailability.isEmpty()
+                ? null
+                : annotationSample(canvases, progressSink);
         int unknownSizeCanvasCount = (int) canvases.stream().filter(c -> c.importable() && c.estimatedBytes() == null).count();
         long estimatedStorageBytes = canvases.stream()
                 .filter(IiifPreviewCanvas::importable)
@@ -595,7 +617,9 @@ public class IiifImportService {
                 estimatedStorageBytes,
                 unknownSizeCanvasCount,
                 List.copyOf(warnings),
-                previewCanvases
+                previewCanvases,
+                annotationAvailability,
+                annotationSample
         );
         if (progressSink != null) {
             progressSink.onCompleted(response);
@@ -654,7 +678,8 @@ public class IiifImportService {
                             canvas.sourceManifestId(),
                             canvas.sourceManifestLabel(),
                             canvas.sourceManifestUrl(),
-                            null
+                            null,
+                            canvas.source()
                     ));
                     case "REPLACE" -> payloads.add(new IiifJobCanvasPayload(
                             canvas.canvasId(),
@@ -674,7 +699,8 @@ public class IiifImportService {
                             canvas.sourceManifestId(),
                             canvas.sourceManifestLabel(),
                             canvas.sourceManifestUrl(),
-                            null
+                            null,
+                            canvas.source()
                     ));
                     case "RENAME" -> {
                         String renamedPageName = normalizePageNameInput(resolution.pageName());
@@ -701,7 +727,8 @@ public class IiifImportService {
                                 canvas.sourceManifestId(),
                                 canvas.sourceManifestLabel(),
                                 canvas.sourceManifestUrl(),
-                                null
+                                null,
+                                canvas.source()
                         ));
                     }
                     default -> throw new IllegalArgumentException("Unsupported IIIF resolution action: " + resolution.action());
@@ -732,7 +759,8 @@ public class IiifImportService {
                     canvas.sourceManifestId(),
                     canvas.sourceManifestLabel(),
                     canvas.sourceManifestUrl(),
-                    null
+                    null,
+                    canvas.source()
             ));
         }
 
@@ -825,7 +853,8 @@ public class IiifImportService {
                     canvas.sourceManifestUrl(),
                     existingPage == null ? null : existingPage.getId(),
                     existingPage == null ? null : existingPage.getName(),
-                    existingIiifImage
+                    existingIiifImage,
+                    canvas.source()
             );
             enriched.add(previewCanvas);
             if (progressSink != null) {
@@ -857,8 +886,68 @@ public class IiifImportService {
                         canvas.existingIiifImage()
                                 ? "Page name already exists and already has an imported IIIF image."
                                 : "Page name already exists."
-                )
+                ),
+                canvas.source() == null ? List.of() : canvas.source().annotations().stream()
+                        .map(source -> source.kind().name())
+                        .distinct()
+                        .toList()
         );
+    }
+
+    private List<IiifImportDto.AnnotationAvailability> annotationAvailability(List<IiifPreviewCanvas> canvases) {
+        Map<IiifAnnotationSource.Kind, Integer> counts = new java.util.EnumMap<>(IiifAnnotationSource.Kind.class);
+        for (IiifPreviewCanvas canvas : canvases) {
+            if (!canvas.importable() || canvas.source() == null) {
+                continue;
+            }
+            canvas.source().annotations().stream()
+                    .map(IiifAnnotationSource::kind)
+                    .distinct()
+                    .forEach(kind -> counts.merge(kind, 1, Integer::sum));
+        }
+        return counts.entrySet().stream()
+                .map(entry -> new IiifImportDto.AnnotationAvailability(
+                        entry.getKey().name(), entry.getKey().label(), entry.getValue()))
+                .toList();
+    }
+
+    private IiifImportDto.AnnotationSample annotationSample(List<IiifPreviewCanvas> canvases, PreviewProgressSink progressSink) {
+        IiifPreviewCanvas canvas = canvases.stream()
+                .filter(candidate -> candidate.importable() && candidate.source() != null && !candidate.source().annotations().isEmpty())
+                .findFirst()
+                .orElse(null);
+        if (canvas == null) {
+            return null;
+        }
+        IiifCanvasSource source = canvas.source();
+        Long width = source.imageWidth() != null ? source.imageWidth() : source.canvasWidth();
+        Long height = source.imageHeight() != null ? source.imageHeight() : source.canvasHeight();
+        if (width == null || height == null) {
+            return new IiifImportDto.AnnotationSample(canvas.canvasLabel(), null, null, 0, 0, false,
+                    "The manifest does not state the canvas size, so annotations are checked during the import.");
+        }
+        if (progressSink != null) {
+            progressSink.onPhase("Checking linked annotations");
+        }
+        IiifAnnotationImporter.Prepared prepared = annotationImporter.prepare(
+                annotationImporter.session(),
+                source.annotations(),
+                IiifAnnotationSource.Selection.AUTO,
+                new IiifAnnotationImporter.Target(
+                        canvas.canvasId(),
+                        canvas.derivedPageName(),
+                        Math.toIntExact(width),
+                        Math.toIntExact(height),
+                        source.canvasWidth(),
+                        source.canvasHeight()));
+        return new IiifImportDto.AnnotationSample(
+                canvas.canvasLabel(),
+                prepared.source() == null ? null : prepared.source().describe(),
+                prepared.formatLabel(),
+                prepared.regionCount(),
+                prepared.lineCount(),
+                prepared.status() == IiifAnnotationImporter.Status.READY,
+                prepared.status() == IiifAnnotationImporter.Status.READY ? null : prepared.summary());
     }
 
     private Map<String, Boolean> resolveExistingIiifImageFlags(Collection<String> pageIds) {
@@ -1129,7 +1218,8 @@ public class IiifImportService {
                     List.copyOf(canvasWarnings),
                     manifestId,
                     manifestLabel,
-                    manifestUrl
+                    manifestUrl,
+                    canvasSource(canvasNode, imageChoice, "3")
             ));
             index++;
         }
@@ -1182,7 +1272,8 @@ public class IiifImportService {
                         List.copyOf(canvasWarnings),
                         manifestId,
                         manifestLabel,
-                        manifestUrl
+                        manifestUrl,
+                        canvasSource(canvasNode, imageChoice, "2")
                 ));
                 index++;
             }
@@ -1220,13 +1311,14 @@ public class IiifImportService {
         Long width = firstPositiveLong(body.path("width"), service == null ? null : service.path("width"));
         Long height = firstPositiveLong(body.path("height"), service == null ? null : service.path("height"));
         String format = blankToNull(body.path("format").asText(null));
+        String serviceVersion = imageServiceVersion(service, "3");
         if ("Image".equalsIgnoreCase(body.path("type").asText()) && hasText(bodyId)) {
-            return new ParsedImageChoice(bodyId, serviceUrl == null ? bodyId : buildImageServiceThumbnailUrl(serviceUrl), width, height, format);
+            return new ParsedImageChoice(bodyId, serviceUrl == null ? bodyId : buildImageServiceThumbnailUrl(serviceUrl), width, height, format, serviceUrl, serviceVersion);
         }
         if (serviceUrl != null) {
-            return new ParsedImageChoice(buildImageServiceUrl(serviceUrl, "3"), buildImageServiceThumbnailUrl(serviceUrl), width, height, format);
+            return new ParsedImageChoice(buildImageServiceUrl(serviceUrl, "3"), buildImageServiceThumbnailUrl(serviceUrl), width, height, format, serviceUrl, serviceVersion);
         }
-        return hasText(bodyId) ? new ParsedImageChoice(bodyId, bodyId, width, height, format) : null;
+        return hasText(bodyId) ? new ParsedImageChoice(bodyId, bodyId, width, height, format, null, null) : null;
     }
 
     private ParsedImageChoice extractV2ImageChoice(JsonNode canvasNode, List<String> warnings) {
@@ -1238,11 +1330,12 @@ public class IiifImportService {
             Long width = firstPositiveLong(resource.path("width"), service == null ? null : service.path("width"));
             Long height = firstPositiveLong(resource.path("height"), service == null ? null : service.path("height"));
             String format = blankToNull(resource.path("format").asText(null));
+            String serviceVersion = imageServiceVersion(service, "2");
             if (hasText(direct)) {
-                return new ParsedImageChoice(direct, serviceUrl == null ? direct : buildImageServiceThumbnailUrl(serviceUrl), width, height, format);
+                return new ParsedImageChoice(direct, serviceUrl == null ? direct : buildImageServiceThumbnailUrl(serviceUrl), width, height, format, serviceUrl, serviceVersion);
             }
             if (serviceUrl != null) {
-                return new ParsedImageChoice(buildImageServiceUrl(serviceUrl, "2"), buildImageServiceThumbnailUrl(serviceUrl), width, height, format);
+                return new ParsedImageChoice(buildImageServiceUrl(serviceUrl, "2"), buildImageServiceThumbnailUrl(serviceUrl), width, height, format, serviceUrl, serviceVersion);
             }
         }
         warnings.add("Canvas has no IIIF image resource.");
@@ -1326,31 +1419,23 @@ public class IiifImportService {
         try {
             for (int attempt = 0; attempt < MAX_HTTP_ATTEMPTS; attempt++) {
                 iiifRemoteRequestThrottler.awaitPreviewRequestSlot(url);
-                HttpResponse<InputStream> response = urlGuard.send(
-                        httpClient,
+                try (IiifRemoteUrlGuard.RemoteResponse response = urlGuard.get(
                         new URI(url),
-                        uri -> HttpRequest.newBuilder()
-                                .uri(uri)
-                                .timeout(HTTP_TIMEOUT)
-                                .GET()
-                                .header("Accept", acceptHeader)
-                                .header("User-Agent", "LAREX IIIF Import")
-                                .build(),
-                        HttpResponse.BodyHandlers.ofInputStream());
-                try (InputStream body = response.body()) {
+                        Map.of("Accept", acceptHeader, "User-Agent", "LAREX IIIF Import"),
+                        HTTP_TIMEOUT)) {
                     if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                        return readManifestBody(response, body);
+                        return readManifestBody(response);
                     }
+                    if (iiifRemoteRequestThrottler.isRateLimitResponse(response.statusCode(), response.headers())
+                            && attempt < MAX_HTTP_ATTEMPTS - 1) {
+                        iiifRemoteRequestThrottler.deferAfterRateLimit(url, response.headers(), attempt);
+                        continue;
+                    }
+                    throw new IllegalArgumentException(buildManifestFetchStatusMessage(response.statusCode()));
                 }
-                if (iiifRemoteRequestThrottler.isRateLimitResponse(response.statusCode(), response.headers())
-                        && attempt < MAX_HTTP_ATTEMPTS - 1) {
-                    iiifRemoteRequestThrottler.deferAfterRateLimit(url, response.headers(), attempt);
-                    continue;
-                }
-                throw new IllegalArgumentException(buildManifestFetchStatusMessage(response.statusCode()));
             }
             throw new IllegalArgumentException(buildManifestFetchStatusMessage(429));
-        } catch (HttpTimeoutException e) {
+        } catch (SocketTimeoutException e) {
             throw new IllegalArgumentException("Timed out while fetching the IIIF manifest URL.");
         } catch (ConnectException e) {
             throw new IllegalArgumentException("Could not reach the IIIF manifest URL. The remote server refused or dropped the connection.");
@@ -1358,20 +1443,16 @@ public class IiifImportService {
             throw new IllegalArgumentException("Could not resolve the host name for the IIIF manifest URL.");
         } catch (IOException e) {
             throw new IllegalArgumentException("Could not fetch the IIIF manifest URL because of a network error.");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while fetching IIIF manifest", e);
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("Invalid IIIF manifest URL");
         }
     }
 
-    private byte[] readManifestBody(HttpResponse<InputStream> response, InputStream body) throws IOException {
-        long contentLength = response.headers().firstValueAsLong("content-length").orElse(-1L);
-        if (contentLength > maxManifestBytes) {
+    private byte[] readManifestBody(IiifRemoteUrlGuard.RemoteResponse response) throws IOException {
+        if (response.contentLength() > maxManifestBytes) {
             throw new IllegalArgumentException(manifestTooLargeMessage());
         }
-        byte[] bytes = body.readNBytes(Math.toIntExact(Math.min(maxManifestBytes + 1, Integer.MAX_VALUE - 8)));
+        byte[] bytes = response.body().readNBytes(Math.toIntExact(Math.min(maxManifestBytes + 1, Integer.MAX_VALUE - 8)));
         if (bytes.length > maxManifestBytes) {
             throw new IllegalArgumentException(manifestTooLargeMessage());
         }
@@ -1417,6 +1498,17 @@ public class IiifImportService {
             throw new IllegalArgumentException("Manifest URL is invalid.");
         }
         return trimmed;
+    }
+
+    private IiifImportJob.ImageMode parseImageMode(String rawMode) {
+        if (!hasText(rawMode)) {
+            return IiifImportJob.ImageMode.DOWNLOAD;
+        }
+        try {
+            return IiifImportJob.ImageMode.valueOf(rawMode.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Unsupported IIIF image mode: " + rawMode);
+        }
     }
 
     private String normalizeResolutionAction(String rawAction) {
@@ -1534,6 +1626,36 @@ public class IiifImportService {
             return null;
         }
         return hasText(extractNodeId(service)) ? service : null;
+    }
+
+    private String imageServiceVersion(JsonNode service, String presentationVersion) {
+        if (service == null) {
+            return null;
+        }
+        String descriptor = (service.path("@context").toString() + " " + service.path("type").asText("")
+                + " " + service.path("@type").asText("") + " " + service.path("profile").toString())
+                .toLowerCase(Locale.ROOT);
+        if (descriptor.contains("image/3") || descriptor.contains("imageservice3")) {
+            return "3";
+        }
+        if (descriptor.contains("image/2") || descriptor.contains("imageservice2")) {
+            return "2";
+        }
+        if (descriptor.contains("image/1") || descriptor.contains("imageservice1")) {
+            return "1";
+        }
+        return presentationVersion;
+    }
+
+    private IiifCanvasSource canvasSource(JsonNode canvasNode, ParsedImageChoice imageChoice, String presentationVersion) {
+        return new IiifCanvasSource(
+                positiveLong(canvasNode.path("width")),
+                positiveLong(canvasNode.path("height")),
+                imageChoice == null ? null : imageChoice.width(),
+                imageChoice == null ? null : imageChoice.height(),
+                imageChoice == null ? null : imageChoice.serviceUrl(),
+                imageChoice == null ? null : imageChoice.serviceVersion(),
+                IiifAnnotationDiscovery.discover(canvasNode, presentationVersion));
     }
 
     private Long resolveImageDimension(Long imageDimension, JsonNode canvasNode, String fieldName) {
@@ -1737,6 +1859,8 @@ public class IiifImportService {
                 job.getFailedCanvases(),
                 job.getProgressPercent(),
                 job.getEstimatedStorageBytes(),
+                job.getImageMode() == null ? IiifImportJob.ImageMode.DOWNLOAD.name() : job.getImageMode().name(),
+                job.getAnnotationSource(),
                 manifest,
                 warnings,
                 results,
@@ -1858,6 +1982,8 @@ public class IiifImportService {
         private int unknownSizeCanvasCount;
         private List<String> warnings = new ArrayList<>();
         private List<IiifImportDto.CanvasPreview> canvases = new ArrayList<>();
+        private List<IiifImportDto.AnnotationAvailability> annotationAvailability = List.of();
+        private IiifImportDto.AnnotationSample annotationSample;
         private String errorMessage;
 
         private IiifPreviewJobState(String id, String workspaceId, String projectId, String userId) {
@@ -1934,6 +2060,8 @@ public class IiifImportService {
             this.unknownSizeCanvasCount = response.unknownSizeCanvasCount();
             this.warnings = new ArrayList<>(response.warnings());
             this.canvases = new ArrayList<>(response.canvases());
+            this.annotationAvailability = response.annotationAvailability();
+            this.annotationSample = response.annotationSample();
             this.errorMessage = null;
             this.completedAt = LocalDateTime.now();
             this.updated = this.completedAt;
@@ -1965,6 +2093,8 @@ public class IiifImportService {
                     unknownSizeCanvasCount,
                     List.copyOf(warnings),
                     List.copyOf(canvases),
+                    annotationAvailability,
+                    annotationSample,
                     errorMessage,
                     created,
                     updated,
@@ -1993,7 +2123,9 @@ public class IiifImportService {
             String thumbnailUrl,
             Long width,
             Long height,
-            String format
+            String format,
+            String serviceUrl,
+            String serviceVersion
     ) {}
 
     private record ParsedCanvas(
@@ -2010,6 +2142,7 @@ public class IiifImportService {
             List<String> warnings,
             String sourceManifestId,
             String sourceManifestLabel,
-            String sourceManifestUrl
+            String sourceManifestUrl,
+            IiifCanvasSource source
     ) {}
 }

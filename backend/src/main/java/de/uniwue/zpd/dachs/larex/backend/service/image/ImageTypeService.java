@@ -19,8 +19,23 @@ public class ImageTypeService {
     }
 
     public ImageType typeOf(PageImage image) {
+        if (image.isRemote()) return image.getImageType() == null ? ImageType.UNKNOWN : image.getImageType();
         if (image.getImageType() == null) image.setImageType(resolve("page_images", "file_path", image.getId(), image.getFilePath()));
         return image.getImageType();
+    }
+
+    public void recordLinked(PageImage image, java.nio.file.Path file) {
+        if (image.getImageType() != null || image.getId() == null) return;
+        ImageType type;
+        try {
+            type = ImageTypeDetector.detect(file);
+        } catch (IllegalArgumentException error) {
+            return;
+        }
+        image.setImageType(type);
+        if (!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            jdbc.update("UPDATE page_images SET image_type = ? WHERE id = ? AND image_type IS NULL", type.name(), image.getId());
+        }
     }
 
     public ImageType typeOf(DatasetItemCopyFile image) {
@@ -58,7 +73,7 @@ public class ImageTypeService {
     }
 
     public int backfillBatch() {
-        int count = backfill("page_images", "file_path", "");
+        int count = backfill("page_images", "file_path", " AND source_kind = 'MANAGED'");
         count += backfill("dataset_item_copy_files", "file_path", " AND kind = 'IMAGE'");
         count += backfill("action_training_inputs", "image_snapshot_path", " AND image_snapshot_path IS NOT NULL");
         return count + backfill("action_input_snapshots", "snapshot_path", " AND file_type = 'images'");

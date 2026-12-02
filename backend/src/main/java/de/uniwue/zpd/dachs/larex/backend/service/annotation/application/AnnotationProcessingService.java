@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.annotation.application;
 
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import com.maxnth.page4j.pagexml.PageXmlVersion;
 import de.uniwue.zpd.dachs.larex.backend.dto.page.core.PageDto;
 import de.uniwue.zpd.dachs.larex.backend.dto.page.metadata.LabelDto;
@@ -491,6 +492,10 @@ public class AnnotationProcessingService {
     }
 
     private Optional<PageDto.Dimensions> readImageDimensions(PageImage image) {
+        if (image.isRemote()) {
+            return PageImageSourceService.storedDimensions(image)
+                    .map(d -> new PageDto.Dimensions(d.width(), d.height()));
+        }
         Path uploadRoot = Paths.get(uploadDir).toAbsolutePath().normalize();
         Path imagePath = uploadRoot.resolve(image.getFilePath()).normalize();
         if (!imagePath.startsWith(uploadRoot)) {

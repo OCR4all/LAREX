@@ -128,7 +128,12 @@ public class PageDto {
             String baseName,
             String thumbnailPath,
             LocalDateTime created,
-            ImageType imageType
+            ImageType imageType,
+            String sourceKind,
+            String sourceHost,
+            String remoteUrl,
+            Integer width,
+            Integer height
     ) {}
 
     public record ImageDownloadRequest(

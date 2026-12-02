@@ -169,7 +169,10 @@ class ProjectPackageServiceTest {
                 new PageXmlValidationService(),
                 documentExportService,
                 objectMapper,
-                new ProjectPackageProperties()
+                new ProjectPackageProperties(),
+                null,
+                null,
+                null
         );
         ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
 
@@ -328,7 +331,10 @@ class ProjectPackageServiceTest {
                 new PageXmlValidationService(),
                 documentExportService,
                 objectMapper,
-                new ProjectPackageProperties()
+                new ProjectPackageProperties(),
+                null,
+                null,
+                null
         );
         ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
 
@@ -464,7 +470,10 @@ class ProjectPackageServiceTest {
                 new PageXmlValidationService(),
                 documentExportService,
                 objectMapper,
-                properties
+                properties,
+                null,
+                null,
+                null
         );
 
         assertEquals(8 * 1024L, ReflectionTestUtils.getField(service, "maxPreviewCacheBytes"));

@@ -62,7 +62,31 @@ const confirmSlideover = overlay.create(LazyUiConfirmSlideover)
 const projectDefaultsPropagationModal = overlay.create(WorkspaceModalProjectDefaultPropagation)
 
 const selectedWorkspace = computed(() => workspaceStore.selectedWorkspaceId)
-const { capabilities: workspaceCapabilities } = useWorkspaceCapabilities(selectedWorkspace)
+const { capabilities: workspaceCapabilities, refresh: refreshWorkspaceCapabilities } = useWorkspaceCapabilities(selectedWorkspace)
+
+const canManageLinkedImages = computed(() => allow(workspaceCapabilities.value.canAdminWorkspace))
+const showLinkedImages = computed(() => workspaceCapabilities.value.linkedRemoteImagesAvailable)
+const isSavingLinkedImages = ref(false)
+
+async function setLinkedRemoteImages(enabled: boolean) {
+  if (!selectedWorkspace.value) return
+  isSavingLinkedImages.value = true
+  try {
+    await $fetch(`/api/workspaces/${selectedWorkspace.value}/linked-remote-images`, {
+      method: 'PUT',
+      body: { enabled }
+    })
+    await refreshWorkspaceCapabilities()
+  } catch (requestError: unknown) {
+    showApiErrorToast({
+      title: 'Failed to change linked images',
+      error: requestError,
+      fallback: 'The linked image setting could not be changed.'
+    })
+  } finally {
+    isSavingLinkedImages.value = false
+  }
+}
 
 const { data: workspace } = await useFetch<Workspace>(
   () => `/api/workspaces/${selectedWorkspace.value as string}`,
@@ -779,6 +803,22 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             description="Each save adds the user to the file's author entries."
           />
         </div>
+      </UPageCard>
+
+      <UPageCard
+        v-if="showLinkedImages"
+        title="Linked images"
+        description="IIIF imports can keep images at their source library instead of downloading them. Linked images use no storage, but they only load while the source is online."
+        variant="subtle"
+        class="xl:col-span-12"
+      >
+        <WorkspaceSettingsToggle
+          :model-value="workspaceCapabilities.linkedRemoteImagesEnabled"
+          label="Allow linked images"
+          description="Members who manage projects can choose “Link to source” when they import from IIIF."
+          :disabled="!canManageLinkedImages || isSavingLinkedImages"
+          @update:model-value="setLinkedRemoteImages"
+        />
       </UPageCard>
     </template>
 

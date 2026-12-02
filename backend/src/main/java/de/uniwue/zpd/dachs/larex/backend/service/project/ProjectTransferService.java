@@ -445,6 +445,9 @@ public class ProjectTransferService {
         List<String> pageIds = pages.stream().map(Page::getId).toList();
 
         for (PageImage image : pageImageRepository.findByPageIdIn(pageIds)) {
+            if (image.isRemote()) {
+                continue;
+            }
             String oldImagePath = image.getFilePath();
             var storedImage = copyFile(
                     oldImagePath,
@@ -584,6 +587,10 @@ public class ProjectTransferService {
 
             // Copy images
             for (PageImage sourceImage : imagesByPageId.getOrDefault(sourcePage.getId(), List.of())) {
+                if (sourceImage.isRemote()) {
+                    pageImageRepository.save(PageImage.linkedCopy(sourceImage, newPage));
+                    continue;
+                }
                 var storedImage = copyFile(
                         sourceImage.getFilePath(),
                         sourceImage.getFileName(),

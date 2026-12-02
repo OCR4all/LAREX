@@ -10,6 +10,7 @@ import de.uniwue.zpd.dachs.larex.backend.entity.Page;
 import de.uniwue.zpd.dachs.larex.backend.entity.PageImage;
 import de.uniwue.zpd.dachs.larex.backend.entity.PageXml;
 import de.uniwue.zpd.dachs.larex.backend.entity.XmlSchema;
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterIndexService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageIndexStatusReadService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageOrderService;
@@ -72,6 +73,7 @@ public class PageController {
     private final PageTextConfidenceStatsService pageTextConfidenceStatsService;
     private final PageWorkflowService pageWorkflowService;
     private final ArchiveIoService archiveIoService;
+    private final PageImageSourceService pageImageSources;
 
     @Value("${file.upload-dir}")
     private String uploadDir;
@@ -86,7 +88,8 @@ public class PageController {
                            PageOrderService pageOrderService,
                            PageTextConfidenceStatsService pageTextConfidenceStatsService,
                            PageWorkflowService pageWorkflowService,
-                           ArchiveIoService archiveIoService) {
+                           ArchiveIoService archiveIoService,
+                           PageImageSourceService pageImageSources) {
         this.pageService = pageService;
         this.subtaskService = subtaskService;
         this.pageFilterIndexService = pageFilterIndexService;
@@ -101,6 +104,13 @@ public class PageController {
         this.pageTextConfidenceStatsService = pageTextConfidenceStatsService;
         this.pageWorkflowService = pageWorkflowService;
         this.archiveIoService = archiveIoService;
+        this.pageImageSources = pageImageSources;
+    }
+
+    private Path imageFile(PageImage image) throws IOException {
+        return PageImageSourceService.isLinked(image)
+                ? pageImageSources.localFile(image)
+                : Paths.get(uploadDir).resolve(image.getFilePath());
     }
 
     @GetMapping
@@ -834,7 +844,7 @@ public class PageController {
         List<PageImage> images = pageService.getPageImages(pageId, userId);
 
         Map<String, String> thumbnails = images.stream()
-                .filter(img -> img.getThumbnailPath() != null)
+                .filter(img -> img.getThumbnailPath() != null || img.isRemote())
                 .collect(Collectors.toMap(
                         PageImage::getId,
                         img -> "/api/projects/" + projectId + "/pages/images/" + img.getId() + "/thumbnail"
@@ -922,7 +932,12 @@ public class PageController {
                 image.getBaseName(),
                 image.getThumbnailPath(),
                 image.getCreated(),
-                pageService.imageType(image)
+                pageService.imageType(image),
+                image.getSourceKind().name(),
+                PageImageSourceService.sourceHost(image),
+                image.getRemoteUrl(),
+                image.getWidth(),
+                image.getHeight()
         );
     }
 
@@ -974,7 +989,7 @@ public class PageController {
             }
 
             // Use FileSystemResource to serve the file directly without loading into memory
-            Path filePath = Paths.get(uploadDir).resolve(image.getFilePath());
+            Path filePath = imageFile(image);
             if (!Files.exists(filePath)) {
                 return ResponseEntity.notFound().build();
             }
@@ -1006,7 +1021,7 @@ public class PageController {
                 return ResponseEntity.notFound().build();
             }
 
-            Path filePath = Paths.get(uploadDir).resolve(image.getFilePath());
+            Path filePath = imageFile(image);
             if (!Files.exists(filePath)) {
                 return ResponseEntity.notFound().build();
             }
@@ -1223,8 +1238,10 @@ public class PageController {
 
         archiveIoService.writeZip(outputStream, zipOutputStream -> {
             for (PageImage image : images) {
-                Path imagePath = uploadRoot.resolve(image.getFilePath()).normalize();
-                if (!imagePath.startsWith(uploadRoot) || !Files.isRegularFile(imagePath)) {
+                Path imagePath = PageImageSourceService.isLinked(image)
+                        ? pageImageSources.localFile(image)
+                        : uploadRoot.resolve(image.getFilePath()).normalize();
+                if ((!PageImageSourceService.isLinked(image) && !imagePath.startsWith(uploadRoot)) || !Files.isRegularFile(imagePath)) {
                     throw new IOException("Image file is unavailable: " + image.getId());
                 }
 

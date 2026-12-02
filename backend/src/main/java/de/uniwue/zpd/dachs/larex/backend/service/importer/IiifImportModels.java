@@ -2,6 +2,7 @@ package de.uniwue.zpd.dachs.larex.backend.service.importer;
 
 import de.uniwue.zpd.dachs.larex.backend.dto.IiifImportDto;
 import de.uniwue.zpd.dachs.larex.backend.entity.IiifImportJob;
+import de.uniwue.zpd.dachs.larex.backend.service.importer.annotation.IiifAnnotationSource;
 
 import java.util.List;
 
@@ -33,8 +34,25 @@ record IiifPreviewCanvas(
         String sourceManifestUrl,
         String existingPageId,
         String existingPageName,
-        boolean existingIiifImage
+        boolean existingIiifImage,
+        IiifCanvasSource source
 ) {}
+
+record IiifCanvasSource(
+        Long canvasWidth,
+        Long canvasHeight,
+        Long imageWidth,
+        Long imageHeight,
+        String imageServiceUrl,
+        String imageServiceVersion,
+        List<IiifAnnotationSource> annotationSources
+) {
+    static final IiifCanvasSource EMPTY = new IiifCanvasSource(null, null, null, null, null, null, List.of());
+
+    List<IiifAnnotationSource> annotations() {
+        return annotationSources == null ? List.of() : annotationSources;
+    }
+}
 
 record IiifJobCanvasPayload(
         String canvasId,
@@ -54,8 +72,13 @@ record IiifJobCanvasPayload(
         String sourceManifestId,
         String sourceManifestLabel,
         String sourceManifestUrl,
-        Boolean canReviewPages
+        Boolean canReviewPages,
+        IiifCanvasSource source
 ) {
+    IiifCanvasSource sourceOrEmpty() {
+        return source == null ? IiifCanvasSource.EMPTY : source;
+    }
+
     IiifJobCanvasPayload withCanReviewPages(boolean canReviewPages) {
         return new IiifJobCanvasPayload(
                 canvasId,
@@ -75,7 +98,8 @@ record IiifJobCanvasPayload(
                 sourceManifestId,
                 sourceManifestLabel,
                 sourceManifestUrl,
-                canReviewPages
+                canReviewPages,
+                source
         );
     }
 }

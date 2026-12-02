@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.dataset;
 
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import de.uniwue.zpd.dachs.larex.backend.util.ImageTypeDetector;
 import de.uniwue.zpd.dachs.larex.backend.service.image.ImageTypeService;
 import de.uniwue.zpd.dachs.larex.backend.service.action.ActionOutputService;
@@ -98,6 +99,8 @@ public class DatasetService {
     @Value("${larex.dataset-releases.share-public-base-url}")
     private String datasetReleaseSharePublicBaseUrl;
 
+    private final PageImageSourceService pageImageSources;
+
     public DatasetService(ActionOutputService actionOutputService,
                           DatasetRepository datasetRepository,
                           DatasetItemRepository datasetItemRepository,
@@ -114,7 +117,9 @@ public class DatasetService {
                           DatasetSplitService datasetSplitService,
                           DatasetPackageArchiveService datasetPackageArchiveService,
                           TagLookupService tagLookupService,
-                          ObjectMapper objectMapper) {
+                          ObjectMapper objectMapper,
+                          PageImageSourceService pageImageSources) {
+        this.pageImageSources = pageImageSources;
         this.actionOutputService = actionOutputService;
         this.datasetRepository = datasetRepository;
         this.datasetItemRepository = datasetItemRepository;
@@ -340,7 +345,7 @@ public class DatasetService {
             if (addItemRequest.mode() == DatasetItem.Mode.COPY) {
                 copyBytes += xml.getFileSize() == null ? 0L : xml.getFileSize();
                 for (PageImage image : selectedImages) {
-                    copyBytes += image.getFileSize() == null ? 0L : image.getFileSize();
+                    copyBytes += copySize(image);
                 }
             }
         }
@@ -745,7 +750,7 @@ public class DatasetService {
             if (sourceImage == null) {
                 return OpenableEditorPage.skipped("SOURCE_IMAGE_NOT_FOUND", "A selected source image is missing");
             }
-            if (!Files.exists(resolveStoragePath(sourceImage.getFilePath()))) {
+            if (!sourceImage.isRemote() && !Files.exists(resolveStoragePath(sourceImage.getFilePath()))) {
                 return OpenableEditorPage.skipped("SOURCE_IMAGE_MISSING_ON_DISK", "A selected source image file is missing");
             }
             selectedImages.add(sourceImage);
@@ -792,7 +797,7 @@ public class DatasetService {
                         editorXml.getVariant()
                 )),
                 selectedImages.stream()
-                        .filter(image -> image.getThumbnailPath() != null && !image.getThumbnailPath().isBlank())
+                        .filter(image -> image.isRemote() || image.getThumbnailPath() != null && !image.getThumbnailPath().isBlank())
                         .findFirst()
                         .map(image -> "/api/projects/" + sourcePage.getProject().getId() + "/pages/images/" + image.getId() + "/thumbnail")
                         .orElseGet(() -> selectedImages.isEmpty()
@@ -1096,9 +1101,20 @@ public class DatasetService {
             imageCopy.setVariant(image.getVariant());
             imageCopy.setBaseName(image.getBaseName());
             imageCopy.setSourceUpdatedAt(image.getUpdated());
-            copyFile(resolveStoragePath(image.getFilePath()), datasetRoot.resolve("images"), imageCopy);
+            copyFile(sourceImagePath(image), datasetRoot.resolve("images"), imageCopy);
             datasetItemCopyFileRepository.save(imageCopy);
         }
+    }
+
+    private long copySize(PageImage image) throws IOException {
+        if (image.isRemote()) {
+            return Files.size(pageImageSources.materializationFile(image));
+        }
+        return image.getFileSize() == null ? 0L : image.getFileSize();
+    }
+
+    private Path sourceImagePath(PageImage image) throws IOException {
+        return image.isRemote() ? pageImageSources.materializationFile(image) : resolveStoragePath(image.getFilePath());
     }
 
     private void copyFile(Path sourcePath, Path targetDir, DatasetItemCopyFile copyFile) throws IOException {
@@ -1385,7 +1401,7 @@ public class DatasetService {
         );
         List<ResolvedFile> imageFiles = new ArrayList<>();
         for (PageImage image : images) {
-            Path absolutePath = resolveStoragePath(image.getFilePath());
+            Path absolutePath = sourceImagePath(image);
             imageFiles.add(new ResolvedFile(
                     image.getFileName(),
                     absolutePath,

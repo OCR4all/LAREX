@@ -7,6 +7,8 @@ interface IiifSettings {
   deploymentDefaultDownloadMinIntervalMs: number
   overrideDownloadMinIntervalMs: number | null
   effectiveDownloadMinIntervalMs: number
+  linkedImagesEnabled: boolean
+  linkedImagesAllowedHosts: string[]
   updatedAt: string | null
   updatedByUserId: string | null
 }
@@ -14,6 +16,9 @@ interface IiifSettings {
 const intervalInput = ref(100)
 const isSaving = ref(false)
 const isResetting = ref(false)
+const linkedEnabledInput = ref(false)
+const allowedHostsInput = ref('')
+const isSavingLinked = ref(false)
 
 const {
   data: settings,
@@ -27,8 +32,39 @@ const {
 watch(settings, (value) => {
   if (value) {
     intervalInput.value = value.overrideDownloadMinIntervalMs ?? value.effectiveDownloadMinIntervalMs
+    linkedEnabledInput.value = value.linkedImagesEnabled
+    allowedHostsInput.value = (value.linkedImagesAllowedHosts ?? []).join('\n')
   }
 }, { immediate: true })
+
+const allowedHosts = computed(() => allowedHostsInput.value
+  .split(/[\s,]+/)
+  .map(host => host.trim())
+  .filter(Boolean))
+
+const hasLinkedChanges = computed(() =>
+  !!settings.value
+  && (linkedEnabledInput.value !== settings.value.linkedImagesEnabled
+    || allowedHosts.value.join('\n') !== (settings.value.linkedImagesAllowedHosts ?? []).join('\n'))
+)
+
+async function saveLinkedImages() {
+  isSavingLinked.value = true
+  try {
+    settings.value = await $fetch<IiifSettings>('/api/admin/settings/iiif/linked-images', {
+      method: 'PUT',
+      body: { enabled: linkedEnabledInput.value, allowedHosts: allowedHosts.value }
+    })
+  } catch (requestError: unknown) {
+    showApiErrorToast({
+      title: 'Failed to save linked image settings',
+      error: requestError,
+      fallback: 'The linked image settings could not be updated.'
+    })
+  } finally {
+    isSavingLinked.value = false
+  }
+}
 
 const validationError = computed(() => {
   if (!Number.isInteger(intervalInput.value)) {
@@ -229,6 +265,56 @@ const toolbarRefresh = useRefreshFeedback(() => refresh())
               </template>
             </p>
           </template>
+        </UCard>
+
+        <UCard>
+          <template #header>
+            <div class="flex items-start gap-3">
+              <div class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                <UIcon name="i-lucide-link" class="size-5 text-primary" />
+              </div>
+              <div>
+                <h2 class="font-semibold text-highlighted">
+                  Linked images
+                </h2>
+                <p class="mt-1 text-sm text-muted">
+                  Let IIIF imports keep images at their source instead of downloading them. LAREX loads each image from the source when someone opens it and keeps a temporary copy in its cache.
+                </p>
+              </div>
+            </div>
+          </template>
+
+          <div class="space-y-5">
+            <USwitch
+              v-model="linkedEnabledInput"
+              :disabled="pending"
+              label="Allow linked images"
+              description="All workspaces can then link images. Workspace admins can turn this off for their workspace."
+            />
+
+            <UFormField
+              label="Allowed hosts"
+              description="One host per line, such as iiif.example.org or *.example.org. Leave empty to allow any public host."
+            >
+              <UTextarea
+                v-model="allowedHostsInput"
+                :rows="4"
+                autoresize
+                class="w-full max-w-xl font-mono"
+                placeholder="iiif.example.org"
+                :disabled="pending"
+              />
+            </UFormField>
+
+            <UButton
+              icon="i-lucide-save"
+              :loading="isSavingLinked"
+              :disabled="pending || !hasLinkedChanges"
+              @click="saveLinkedImages"
+            >
+              Save linked image settings
+            </UButton>
+          </div>
         </UCard>
       </div>
     </template>

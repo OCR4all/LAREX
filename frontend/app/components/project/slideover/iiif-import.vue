@@ -25,6 +25,23 @@ type PreviewCanvas = {
   warnings: string[]
   sourceManifestLabel: string | null
   conflict: PreviewConflict | null
+  annotationKinds?: string[]
+}
+
+type AnnotationAvailability = {
+  kind: string
+  label: string
+  canvasCount: number
+}
+
+type AnnotationSample = {
+  canvasLabel: string | null
+  source: string | null
+  format: string | null
+  regionCount: number
+  lineCount: number
+  imported: boolean
+  message: string | null
 }
 
 type ManifestSummary = {
@@ -54,6 +71,8 @@ type PreviewJobResponse = {
   unknownSizeCanvasCount: number
   warnings: string[]
   canvases: PreviewCanvas[]
+  annotationAvailability?: AnnotationAvailability[]
+  annotationSample?: AnnotationSample | null
   errorMessage: string | null
   created: string
   updated: string
@@ -78,6 +97,49 @@ const { uploadFormDataWithProgress } = useTrackedUpload()
 const toast = useToast()
 const iiifImportJobsStore = useIiifImportJobsStore()
 const realtime = useRealtimeSocket()
+
+const { capabilities: workspaceCapabilities } = useWorkspaceCapabilities(toRef(props, 'workspaceId'))
+const canLinkImages = computed(() => workspaceCapabilities.value.canLinkRemoteImages)
+const imageMode = ref<'DOWNLOAD' | 'LINK'>('DOWNLOAD')
+const annotationSource = ref('NONE')
+const imageModeItems = computed(() => [
+  {
+    label: 'Download into LAREX',
+    value: 'DOWNLOAD',
+    description: preview.value
+      ? `Copies every image. Uses about ${formatBytes(preview.value.estimatedStorageBytes)} of workspace storage.`
+      : 'Copies every image into workspace storage.'
+  },
+  {
+    label: 'Link to source',
+    value: 'LINK',
+    description: 'Uses no storage. Images load from the source when someone opens them, so they are only available while the source is online.'
+  }
+])
+const explicitAnnotationKinds = ['PAGE_XML', 'ALTO', 'FINE_READER', 'HOCR', 'ANNOTATIONS']
+const annotationAvailability = computed(() => preview.value?.annotationAvailability ?? [])
+const annotationSourceItems = computed(() => [
+  { label: 'Don’t import annotations', value: 'NONE' },
+  ...(annotationAvailability.value.length > 0
+    ? [{ label: 'Best available per canvas', value: 'AUTO' }]
+    : []),
+  ...annotationAvailability.value
+    .filter(entry => explicitAnnotationKinds.includes(entry.kind))
+    .map(entry => ({ label: `Only ${entry.label}`, value: entry.kind }))
+])
+const annotationSample = computed(() => preview.value?.annotationSample ?? null)
+const annotationKindLabels: Record<string, string> = {
+  PAGE_XML: 'PAGE XML',
+  ALTO: 'ALTO',
+  FINE_READER: 'FineReader',
+  HOCR: 'hOCR',
+  ANNOTATIONS: 'IIIF annotations',
+  XML: 'XML'
+}
+
+function annotationKindLabel(kind: string): string {
+  return annotationAvailability.value.find(entry => entry.kind === kind)?.label ?? annotationKindLabels[kind] ?? kind
+}
 
 const sourceMode = ref<'url' | 'file'>('url')
 const sourceTabs = [
@@ -203,10 +265,49 @@ const hasImportableCanvases = computed(() => importableCanvases.value.length > 0
 const selectedConflictCanvases = computed(() => conflictCanvases.value.filter(canvas => selectedCanvasIds.value.includes(canvas.canvasId)))
 const selectedImportableCanvasCount = computed(() => selectedCanvasIds.value.length)
 const isCollectionPreview = computed(() => preview.value?.manifest?.resourceType === 'COLLECTION')
+const manifestMeta = computed(() => {
+  const manifest = preview.value?.manifest
+  return [
+    manifest?.provider,
+    isCollectionPreview.value ? `Collection of ${manifest?.manifestCount ?? 0} manifests` : 'Manifest',
+    manifest?.presentationVersion ? `IIIF Presentation ${manifest.presentationVersion}` : null
+  ].filter(Boolean).join(' · ')
+})
+const previewStats = computed(() => {
+  const current = preview.value
+  if (!current) return []
+  const linked = imageMode.value === 'LINK'
+  return [
+    { label: 'Canvases', value: String(current.totalCanvases), hint: null },
+    {
+      label: 'Importable',
+      value: String(current.importableCanvasCount),
+      hint: current.totalCanvases > current.importableCanvasCount
+        ? `${current.totalCanvases - current.importableCanvasCount} without image`
+        : null
+    },
+    { label: 'Selected', value: String(selectedImportableCanvasCount.value), hint: null },
+    {
+      label: 'Storage',
+      value: linked ? 'None' : `≈ ${formatBytes(current.estimatedStorageBytes)}`,
+      hint: linked
+        ? 'Images stay at the source'
+        : current.unknownSizeCanvasCount > 0
+          ? `${current.unknownSizeCanvasCount} estimated at 10 MB`
+          : 'Estimate from the manifest'
+    }
+  ]
+})
+
+function measurePreviewRow(element: unknown) {
+  if (element instanceof HTMLElement) {
+    previewRowVirtualizer.value.measureElement(element)
+  }
+}
 const previewRowVirtualizer = useVirtualizer<HTMLElement, HTMLElement>(computed(() => ({
   count: preview.value?.canvases.length ?? 0,
   getScrollElement: () => previewScrollerRef.value,
-  estimateSize: () => 116,
+  estimateSize: () => 60,
   overscan: 3,
   getItemKey: index => preview.value?.canvases[index]?.canvasId ?? index
 })))
@@ -220,6 +321,10 @@ const virtualPreviewRows = computed<Array<{ item: VirtualItem, canvas: PreviewCa
 const totalPreviewSize = computed(() => previewRowVirtualizer.value.getTotalSize())
 
 watch(() => preview.value?.previewToken, (previewToken) => {
+  annotationSource.value = annotationAvailability.value.length > 0 ? 'AUTO' : 'NONE'
+  if (!canLinkImages.value) {
+    imageMode.value = 'DOWNLOAD'
+  }
   if (!previewToken) {
     selectedCanvasIds.value = []
     rangeStart.value = null
@@ -335,6 +440,8 @@ async function startImport() {
       body: {
         previewToken: preview.value.previewToken,
         selectedCanvasIds: selectedCanvasIds.value,
+        imageMode: canLinkImages.value ? imageMode.value : 'DOWNLOAD',
+        annotationSource: annotationSource.value,
         resolutions: selectedConflictCanvases.value.map(canvas => ({
           canvasId: canvas.canvasId,
           action: resolutions.value[canvas.canvasId]?.action ?? 'KEEP_EXISTING',
@@ -672,14 +779,6 @@ function submitCurrentStep() {
 
         <template v-else-if="currentStep === 'preview' && preview">
           <UAlert
-            icon="i-lucide-info"
-            color="info"
-            variant="subtle"
-            :title="preview.manifest?.label || 'IIIF manifest'"
-            :description="preview.manifest?.provider || preview.phase || undefined"
-          />
-
-          <UAlert
             v-if="preview.errorMessage"
             icon="i-lucide-circle-alert"
             color="error"
@@ -688,85 +787,134 @@ function submitCurrentStep() {
             :description="preview.errorMessage"
           />
 
-          <div v-else-if="isPreviewRunning" class="space-y-2 rounded-sm border border-default p-3">
-            <div class="flex items-center justify-between gap-3 text-sm">
-              <div class="font-medium">
-                {{ preview.phase || 'Preparing preview' }}
+          <section class="overflow-hidden rounded-md border border-default">
+            <div class="flex items-start gap-3 p-4">
+              <div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-elevated">
+                <UIcon
+                  :name="isCollectionPreview ? 'i-lucide-library' : 'i-lucide-book-open'"
+                  class="size-5 text-muted"
+                />
               </div>
-              <div class="text-muted">
-                {{ preview.processedCanvases }} / {{ preview.totalCanvases || '…' }}
+              <div class="min-w-0 flex-1">
+                <h3 class="line-clamp-2 font-semibold text-highlighted">
+                  {{ preview.manifest?.label || 'IIIF manifest' }}
+                </h3>
+                <p class="mt-0.5 truncate text-sm text-muted">
+                  {{ manifestMeta }}
+                </p>
               </div>
             </div>
-            <UProgress
-              :model-value="previewProgressValue"
-              :max="100"
-            />
-          </div>
 
-          <div class="grid grid-cols-2 gap-3 text-sm">
-            <div class="rounded-sm border border-default p-3">
-              <div class="text-muted">
-                Resource
+            <div v-if="isPreviewRunning" class="space-y-2 border-t border-default px-4 py-3">
+              <div class="flex items-center justify-between gap-3 text-sm">
+                <span class="text-muted">{{ preview.phase || 'Preparing preview' }}</span>
+                <span class="tabular-nums text-muted">{{ preview.processedCanvases }} / {{ preview.totalCanvases || '…' }}</span>
               </div>
-              <div class="font-medium">
-                {{ preview.manifest?.resourceType === 'COLLECTION' ? 'Collection' : 'Manifest' }}
+              <UProgress :model-value="previewProgressValue" :max="100" size="sm" />
+            </div>
+
+            <dl class="grid grid-cols-2 divide-default border-t border-default sm:grid-cols-4 sm:divide-x">
+              <div
+                v-for="stat in previewStats"
+                :key="stat.label"
+                class="px-4 py-3"
+              >
+                <dt class="text-xs text-muted">
+                  {{ stat.label }}
+                </dt>
+                <dd class="mt-0.5 text-lg font-semibold tabular-nums text-highlighted">
+                  {{ stat.value }}
+                </dd>
+                <dd v-if="stat.hint" class="text-xs text-dimmed">
+                  {{ stat.hint }}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="space-y-3">
+            <h3 class="text-sm font-semibold text-highlighted">
+              Import options
+            </h3>
+            <div class="divide-y divide-default rounded-md border border-default">
+              <div class="grid gap-3 p-4 sm:grid-cols-[10rem_1fr]">
+                <div>
+                  <div class="text-sm font-medium text-highlighted">
+                    Images
+                  </div>
+                  <div class="text-xs text-muted">
+                    Where the page images live
+                  </div>
+                </div>
+                <URadioGroup
+                  v-if="canLinkImages"
+                  v-model="imageMode"
+                  :items="imageModeItems"
+                  variant="card"
+                  orientation="horizontal"
+                  :ui="{ fieldset: 'grid gap-2 sm:grid-cols-2', item: 'items-start' }"
+                />
+                <p v-else class="text-sm text-default">
+                  Downloaded into LAREX
+                  <span class="text-muted">· about {{ formatBytes(preview.estimatedStorageBytes) }} of workspace storage</span>
+                </p>
+              </div>
+
+              <div class="grid gap-3 p-4 sm:grid-cols-[10rem_1fr]">
+                <div>
+                  <div class="text-sm font-medium text-highlighted">
+                    Annotations
+                  </div>
+                  <div class="text-xs text-muted">
+                    OCR and transcriptions
+                  </div>
+                </div>
+                <p v-if="annotationAvailability.length === 0" class="text-sm text-muted">
+                  The manifest links no transcriptions or OCR that LAREX can import.
+                </p>
+                <div v-else class="space-y-3">
+                  <div class="flex flex-wrap gap-1.5">
+                    <UBadge
+                      v-for="entry in annotationAvailability"
+                      :key="entry.kind"
+                      color="neutral"
+                      variant="subtle"
+                    >
+                      {{ entry.label }}
+                      <span class="tabular-nums text-muted">{{ entry.canvasCount }}/{{ preview.importableCanvasCount }}</span>
+                    </UBadge>
+                  </div>
+                  <USelect
+                    v-model="annotationSource"
+                    :items="annotationSourceItems"
+                    class="w-full sm:max-w-sm"
+                    aria-label="Annotation source"
+                  />
+                  <p
+                    v-if="annotationSample && annotationSource !== 'NONE'"
+                    class="flex items-start gap-1.5 text-xs"
+                    :class="annotationSample.imported ? 'text-success' : 'text-muted'"
+                  >
+                    <UIcon
+                      :name="annotationSample.imported ? 'i-lucide-circle-check' : 'i-lucide-info'"
+                      class="mt-px size-3.5 shrink-0"
+                    />
+                    <span v-if="annotationSample.imported">
+                      Checked {{ annotationSample.canvasLabel }}: {{ annotationSample.format }},
+                      {{ annotationSample.regionCount }} {{ annotationSample.regionCount === 1 ? 'region' : 'regions' }},
+                      {{ annotationSample.lineCount }} {{ annotationSample.lineCount === 1 ? 'line' : 'lines' }}.
+                    </span>
+                    <span v-else>
+                      Checked {{ annotationSample.canvasLabel }}: {{ annotationSample.message }}
+                    </span>
+                  </p>
+                  <p v-if="annotationSource !== 'NONE'" class="text-xs text-muted">
+                    Imported annotations become the page's PAGE XML. Replacing an existing page keeps its previous PAGE XML as a version.
+                  </p>
+                </div>
               </div>
             </div>
-            <div class="rounded-sm border border-default p-3">
-              <div class="text-muted">
-                Presentation
-              </div>
-              <div class="font-medium">
-                v{{ preview.manifest?.presentationVersion || '?' }}
-              </div>
-            </div>
-            <div class="rounded-sm border border-default p-3">
-              <div class="text-muted">
-                Estimated Storage
-              </div>
-              <div class="font-medium">
-                {{ formatBytes(preview.estimatedStorageBytes) }}
-              </div>
-              <div class="mt-1 text-xs text-muted">
-                Approximate; based on manifest dimensions and image format.
-                <template v-if="preview.unknownSizeCanvasCount > 0">
-                  {{ preview.unknownSizeCanvasCount }} {{ preview.unknownSizeCanvasCount === 1 ? 'image uses' : 'images use' }} the 10 MB fallback.
-                </template>
-              </div>
-            </div>
-            <div class="rounded-sm border border-default p-3">
-              <div class="text-muted">
-                Canvases
-              </div>
-              <div class="font-medium">
-                {{ preview.totalCanvases }}
-              </div>
-            </div>
-            <div class="rounded-sm border border-default p-3">
-              <div class="text-muted">
-                Importable
-              </div>
-              <div class="font-medium">
-                {{ preview.importableCanvasCount }}
-              </div>
-            </div>
-            <div v-if="isCollectionPreview" class="rounded-sm border border-default p-3">
-              <div class="text-muted">
-                Manifests
-              </div>
-              <div class="font-medium">
-                {{ preview.manifest?.manifestCount ?? 0 }}
-              </div>
-            </div>
-            <div class="rounded-sm border border-default p-3">
-              <div class="text-muted">
-                Selected
-              </div>
-              <div class="font-medium">
-                {{ selectedImportableCanvasCount }}
-              </div>
-            </div>
-          </div>
+          </section>
 
           <UAlert
             v-if="preview.warnings.length > 0"
@@ -775,97 +923,109 @@ function submitCurrentStep() {
             variant="subtle"
             title="Preview warnings"
             :description="preview.warnings.join(' ')"
+            :ui="{ title: 'text-sm', description: 'text-xs' }"
           />
 
-          <div class="space-y-3 rounded-sm border border-default p-3">
-            <div class="text-sm font-medium">
-              Canvas selection
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <UButton
-                type="button"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                @click="selectAllImportableCanvases"
+          <section v-if="selectedConflictCanvases.length > 0" class="space-y-3">
+            <h3 class="text-sm font-semibold text-highlighted">
+              Pages that already exist
+              <span class="font-normal text-muted">· {{ selectedConflictCanvases.length }}</span>
+            </h3>
+            <div class="divide-y divide-default rounded-md border border-warning/40">
+              <div
+                v-for="canvas in selectedConflictCanvases"
+                :key="canvas.canvasId"
+                class="space-y-3 p-4"
               >
-                Select all
-              </UButton>
-              <UButton
-                type="button"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                @click="clearCanvasSelection"
-              >
-                Clear
-              </UButton>
+                <div>
+                  <div class="text-sm font-medium text-highlighted">
+                    {{ canvas.canvasLabel }}
+                    <span class="font-normal text-muted">→ {{ canvas.conflict?.existingPageName }}</span>
+                  </div>
+                  <div class="text-xs text-muted">
+                    {{ canvas.conflict?.message }}
+                  </div>
+                </div>
+
+                <URadioGroup
+                  v-model="ensureResolutionState(canvas.canvasId).action"
+                  orientation="horizontal"
+                  :items="[
+                    { label: 'Skip', value: 'KEEP_EXISTING' },
+                    { label: 'Rename', value: 'RENAME' },
+                    { label: 'Replace IIIF image', value: 'REPLACE' }
+                  ]"
+                />
+
+                <UFormField
+                  v-if="resolutions[canvas.canvasId]?.action === 'RENAME'"
+                  label="New page name"
+                  class="sm:max-w-sm"
+                >
+                  <UInput v-model="ensureResolutionState(canvas.canvasId).pageName" class="w-full" />
+                </UFormField>
+              </div>
             </div>
-            <div class="grid grid-cols-3 gap-3">
-              <UFormField label="Start canvas">
-                <UInput v-model="rangeStart" type="number" min="1" />
-              </UFormField>
-              <UFormField label="End canvas">
-                <UInput v-model="rangeEnd" type="number" min="1" />
-              </UFormField>
-              <UFormField label="Apply range">
+          </section>
+
+          <section class="space-y-3">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <h3 class="text-sm font-semibold text-highlighted">
+                Canvases
+                <span class="font-normal text-muted">· {{ selectedImportableCanvasCount }} of {{ preview.importableCanvasCount }} selected</span>
+              </h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-1.5 text-sm text-muted">
+                  <UInput
+                    v-model="rangeStart"
+                    type="number"
+                    min="1"
+                    size="sm"
+                    class="w-20"
+                    aria-label="First canvas of range"
+                  />
+                  <span>to</span>
+                  <UInput
+                    v-model="rangeEnd"
+                    type="number"
+                    min="1"
+                    size="sm"
+                    class="w-20"
+                    aria-label="Last canvas of range"
+                  />
+                  <UButton
+                    type="button"
+                    color="neutral"
+                    variant="outline"
+                    size="sm"
+                    @click="applyCanvasRange"
+                  >
+                    Select range
+                  </UButton>
+                </div>
+                <USeparator orientation="vertical" class="h-5" />
                 <UButton
                   type="button"
                   color="neutral"
-                  variant="outline"
-                  class="w-full justify-center"
-                  @click="applyCanvasRange"
+                  variant="ghost"
+                  size="sm"
+                  @click="selectAllImportableCanvases"
                 >
-                  Select range
+                  All
                 </UButton>
-              </UFormField>
-            </div>
-          </div>
-
-          <div v-if="selectedConflictCanvases.length > 0" class="space-y-3">
-            <div class="text-sm font-medium">
-              Resolve selected conflicts
-            </div>
-            <div
-              v-for="canvas in selectedConflictCanvases"
-              :key="canvas.canvasId"
-              class="rounded-sm border border-default p-3 space-y-3"
-            >
-              <div>
-                <div class="font-medium">
-                  {{ canvas.canvasLabel }}
-                </div>
-                <div class="text-xs text-muted">
-                  Existing page: {{ canvas.conflict?.existingPageName }}
-                </div>
-                <div class="text-xs text-muted">
-                  {{ canvas.conflict?.message }}
-                </div>
+                <UButton
+                  type="button"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  @click="clearCanvasSelection"
+                >
+                  None
+                </UButton>
               </div>
-
-              <URadioGroup
-                v-model="ensureResolutionState(canvas.canvasId).action"
-                :items="[
-                  { label: 'Skip', value: 'KEEP_EXISTING' },
-                  { label: 'Rename', value: 'RENAME' },
-                  { label: 'Replace IIIF Image', value: 'REPLACE' }
-                ]"
-              />
-
-              <UFormField
-                v-if="resolutions[canvas.canvasId]?.action === 'RENAME'"
-                label="New page name"
-              >
-                <UInput v-model="ensureResolutionState(canvas.canvasId).pageName" />
-              </UFormField>
             </div>
-          </div>
 
-          <div class="space-y-2">
-            <div class="text-sm font-medium">
-              Canvas preview
-            </div>
-            <div ref="previewScrollerRef" class="max-h-[32rem] overflow-y-auto">
+            <div ref="previewScrollerRef" class="max-h-[32rem] overflow-y-auto rounded-md border border-default">
               <div
                 class="relative w-full"
                 :style="{ height: `${totalPreviewSize}px` }"
@@ -873,48 +1033,83 @@ function submitCurrentStep() {
                 <div
                   v-for="{ item, canvas } in virtualPreviewRows"
                   :key="String(item.key)"
+                  :ref="measurePreviewRow"
                   :data-index="item.index"
-                  class="absolute left-0 top-0 w-full pb-2"
+                  class="absolute left-0 top-0 w-full border-b border-default last:border-b-0"
                   :style="{ transform: `translateY(${item.start}px)` }"
                 >
-                  <div class="rounded-sm border border-default p-3">
-                    <div class="flex items-start justify-between gap-3">
-                      <div class="flex items-start gap-3">
-                        <UCheckbox
-                          :model-value="isCanvasSelected(canvas.canvasId)"
-                          :disabled="!canvas.importable"
-                          @update:model-value="setCanvasSelected(canvas.canvasId, $event)"
-                        />
-                      </div>
-                      <div class="min-w-0 flex-1">
-                        <div class="font-medium">
+                  <div
+                    class="flex items-start gap-3 px-4 py-2.5"
+                    :class="canvas.importable
+                      ? ['cursor-pointer hover:bg-elevated/50', { 'opacity-60': !isCanvasSelected(canvas.canvasId) }]
+                      : 'opacity-60'"
+                    @click="canvas.importable && setCanvasSelected(canvas.canvasId, !isCanvasSelected(canvas.canvasId))"
+                  >
+                    <UCheckbox
+                      :model-value="isCanvasSelected(canvas.canvasId)"
+                      :disabled="!canvas.importable"
+                      :aria-label="`Import canvas ${canvas.index}`"
+                      class="mt-0.5"
+                      @click.stop
+                      @update:model-value="setCanvasSelected(canvas.canvasId, $event)"
+                    />
+                    <span class="w-8 shrink-0 pt-px text-right font-mono text-xs tabular-nums text-dimmed">
+                      {{ canvas.index }}
+                    </span>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-baseline gap-2">
+                        <span class="truncate text-sm font-medium text-highlighted">
                           {{ canvas.canvasLabel }}
-                        </div>
-                        <div v-if="canvas.sourceManifestLabel" class="text-xs text-muted">
-                          Manifest: {{ canvas.sourceManifestLabel }}
-                        </div>
-                        <div class="text-xs text-muted">
-                          Page: {{ canvas.pageName }}
-                        </div>
-                        <div class="text-xs text-muted">
-                          Canvas: {{ canvas.index }}
-                        </div>
-                        <div class="text-xs text-muted">
-                          Size: {{ formatCanvasEstimatedSize(canvas.estimatedBytes) }}
-                        </div>
+                        </span>
+                        <span
+                          v-if="canvas.pageName && canvas.pageName !== canvas.canvasLabel"
+                          class="truncate text-xs text-muted"
+                        >
+                          → {{ canvas.pageName }}
+                        </span>
                       </div>
-                      <UBadge :color="canvas.importable ? 'success' : 'warning'" variant="subtle">
-                        {{ canvas.importable ? 'Importable' : 'Skipped' }}
-                      </UBadge>
+                      <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                        <span v-if="isCollectionPreview && canvas.sourceManifestLabel" class="truncate">
+                          {{ canvas.sourceManifestLabel }}
+                        </span>
+                        <span v-if="imageMode !== 'LINK'" class="tabular-nums">
+                          {{ formatCanvasEstimatedSize(canvas.estimatedBytes) }}
+                        </span>
+                        <UBadge
+                          v-for="kind in canvas.annotationKinds ?? []"
+                          :key="kind"
+                          color="neutral"
+                          variant="soft"
+                          size="sm"
+                        >
+                          {{ annotationKindLabel(kind) }}
+                        </UBadge>
+                      </div>
+                      <p v-if="canvas.warnings.length > 0" class="mt-1 text-xs text-warning">
+                        {{ canvas.warnings.join(' ') }}
+                      </p>
                     </div>
-                    <div v-if="canvas.warnings.length > 0" class="mt-2 text-xs text-warning">
-                      {{ canvas.warnings.join(' ') }}
-                    </div>
+                    <UBadge
+                      v-if="!canvas.importable"
+                      color="warning"
+                      variant="subtle"
+                      size="sm"
+                    >
+                      Skipped
+                    </UBadge>
+                    <UBadge
+                      v-else-if="canvas.conflict"
+                      color="warning"
+                      variant="subtle"
+                      size="sm"
+                    >
+                      Page exists
+                    </UBadge>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
         </template>
 
         <template v-else-if="currentStep === 'running' && job">

@@ -23,6 +23,7 @@ public class ImagePresentationService {
         thumbnail(320), overview(1600), detail(3200), original(0);
         final int maxDimension;
         Size(int maxDimension) { this.maxDimension = maxDimension; }
+        public int maxDimension() { return maxDimension; }
     }
     public record Presentation(byte[] bytes, int originalWidth, int originalHeight, String mediaType) {
         public Presentation(byte[] bytes, int width, int height) { this(bytes, width, height, "image/jpeg"); }
@@ -55,7 +56,10 @@ public class ImagePresentationService {
     }
 
     public NativeImagePresentation nativeImage(String sourcePath, Size size) throws IOException {
-        Path source = paths.resolve(sourcePath);
+        return nativeImage(paths.resolve(sourcePath), size);
+    }
+
+    public NativeImagePresentation nativeImage(Path source, Size size) throws IOException {
         NativeImagePresentation image;
         try {
             image = NativeImagePresentation.open(source);
@@ -71,7 +75,10 @@ public class ImagePresentationService {
     }
 
     public Presentation get(String sourcePath, Size size) throws IOException {
-        Path source = paths.resolve(sourcePath);
+        return get(paths.resolve(sourcePath), size);
+    }
+
+    public Presentation get(Path source, Size size) throws IOException {
         BasicFileAttributes attributes = Files.readAttributes(source, BasicFileAttributes.class);
         if (attributes.size() > limits.maxSourceBytes()) throw new ImagePresentationException(413, "Image exceeds the configured source file limit");
         String key = key(source, attributes, size);

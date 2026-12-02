@@ -11,6 +11,9 @@ export interface WorkspaceCapabilities {
   canEditPageName: boolean
   canEditPageDescription: boolean
   canEditPageTags: boolean
+  linkedRemoteImagesAvailable: boolean
+  linkedRemoteImagesEnabled: boolean
+  canLinkRemoteImages: boolean
 }
 
 export interface ProjectCapabilities {
@@ -77,7 +80,10 @@ export const DEFAULT_WORKSPACE_CAPABILITIES: WorkspaceCapabilities = {
   canReviewPages: false,
   canEditPageName: false,
   canEditPageDescription: false,
-  canEditPageTags: false
+  canEditPageTags: false,
+  linkedRemoteImagesAvailable: false,
+  linkedRemoteImagesEnabled: false,
+  canLinkRemoteImages: false
 }
 
 export const DEFAULT_PROJECT_CAPABILITIES: ProjectCapabilities = {

@@ -10,6 +10,7 @@ import de.uniwue.zpd.dachs.larex.backend.entity.workspace.PersonalWorkspace;
 import de.uniwue.zpd.dachs.larex.backend.entity.workspace.TeamWorkspace;
 import de.uniwue.zpd.dachs.larex.backend.repository.workspace.WorkspaceMemberRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.workspace.WorkspaceQueryService;
+import de.uniwue.zpd.dachs.larex.backend.service.admin.IiifSettingsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +37,9 @@ class AuthorizationPolicyServiceTest {
     @Mock
     private GlobalAdminService globalAdminService;
 
+    @Mock
+    private IiifSettingsService iiifSettingsService;
+
     private AuthorizationPolicyService service;
 
     @BeforeEach
@@ -43,7 +47,8 @@ class AuthorizationPolicyServiceTest {
         service = new AuthorizationPolicyService(
                 workspaceQueryService,
                 workspaceMemberRepository,
-                globalAdminService
+                globalAdminService,
+                iiifSettingsService
         );
         lenient().when(globalAdminService.isGlobalAdmin()).thenReturn(false);
         lenient().when(globalAdminService.isGlobalCurator()).thenReturn(false);
