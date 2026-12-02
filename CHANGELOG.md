@@ -2,6 +2,54 @@
 
 <!-- version list -->
 
+## v1.4.1 (2026-12-02)
+
+### Bug Fixes
+
+- **editor**: Limit select all to selectable elements and keep the selection after deleting children
+  ([`260e407`](https://github.com/OCR4all/LAREX/commit/260e407c96579a6fd4dd680d02984ae5b89beaaf))
+
+### Build System
+
+- **backend**: Cache gradle dependencies in a separate image layer
+  ([`e5ea638`](https://github.com/OCR4all/LAREX/commit/e5ea6385e7e04edc7af2828f7138c2e38fefa87d))
+
+### Chores
+
+- **backend**: Bump page4j to 1.2.0
+  ([`cc5ffe9`](https://github.com/OCR4all/LAREX/commit/cc5ffe9d6a6c518784442bfd978e394332cbc5c1))
+
+- **dependencies**: Bump spring boot to 4.2.0
+  ([`f1d1e85`](https://github.com/OCR4all/LAREX/commit/f1d1e85b9a55e6e154281951d7d97bda6a3af12f))
+
+### Continuous Integration
+
+- Build images in parallel and retag images whose inputs are unchanged
+  ([`66e55ec`](https://github.com/OCR4all/LAREX/commit/66e55ecf1def5e3827950b7b2136f529dd7c98a4))
+
+- Cache image builds in ghcr and drop the unused postgres service
+  ([`e7530c6`](https://github.com/OCR4all/LAREX/commit/e7530c630306a6b3365659cfc21747496b15b48b))
+
+- Delete branch images older than 30 days weekly
+  ([`79a9361`](https://github.com/OCR4all/LAREX/commit/79a93611a84bbc620d7491959f1440484889fe91))
+
+- Parallelize frontend checks, skip duplicate builds and add job timeouts
+  ([`f14c555`](https://github.com/OCR4all/LAREX/commit/f14c55563e3763e0b1d6cede7bb4e816735bfb47))
+
+- Replace dependabot with renovate
+  ([`c0b190d`](https://github.com/OCR4all/LAREX/commit/c0b190d46676188107c574c9dd93effcb91feb5f))
+
+### Documentation
+
+- **actions**: Remove the pagexml ner action
+  ([`396ed8a`](https://github.com/OCR4all/LAREX/commit/396ed8ac84a0f56518d972c5710daef5b501f79f))
+
+### Testing
+
+- **backend**: Share one postgres container per test fork and run two forks
+  ([`e61b870`](https://github.com/OCR4all/LAREX/commit/e61b87081a0755d0ffbd2fa53660983a328a76a9))
+
+
 ## v1.4.0 (2026-11-25)
 
 ### Bug Fixes
