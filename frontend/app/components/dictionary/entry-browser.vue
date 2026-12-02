@@ -119,14 +119,20 @@ const {
 const hasLoaded = computed(() => firstPageStatus.value === 'success' || firstPageStatus.value === 'error')
 
 function showPage(response: DictionaryEntryPageResponse | null, append: boolean) {
-  const nextEntries = response?.entries ?? []
-  entries.value = append
-    ? [...entries.value, ...nextEntries.filter(entry => !entries.value.some(existing => existing.id === entry.id))]
-    : nextEntries
-  totalEntries.value = response?.totalEntries ?? entries.value.length
-  totalPages.value = response?.totalPages ?? 0
-  currentPage.value = response?.page ?? 0
-  emit('stats', { totalEntries: totalEntries.value })
+  if (!response) return
+  const nextEntries = response.entries ?? []
+  if (append) {
+    const knownIds = new Set(entries.value.map(entry => entry.id))
+    entries.value = [...entries.value, ...nextEntries.filter(entry => !knownIds.has(entry.id))]
+  } else {
+    entries.value = nextEntries
+  }
+  totalEntries.value = response.totalEntries ?? entries.value.length
+  totalPages.value = response.totalPages ?? 0
+  currentPage.value = response.page ?? 0
+  if (!debouncedSearch.value) {
+    emit('stats', { totalEntries: totalEntries.value })
+  }
 }
 
 function notifyLoadError(error: unknown) {
