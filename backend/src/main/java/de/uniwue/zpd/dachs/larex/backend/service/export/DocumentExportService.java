@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.export;
 
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import de.uniwue.zpd.dachs.larex.backend.dto.DocumentExportDto;
 import de.uniwue.zpd.dachs.larex.backend.dto.page.core.PageDto;
 import de.uniwue.zpd.dachs.larex.backend.entity.Page;
@@ -60,6 +61,8 @@ public class DocumentExportService {
     @Value("${file.upload-dir}")
     private String uploadDir;
 
+    private final PageImageSourceService pageImageSources;
+
     public DocumentExportService(ProjectRepository projectRepository,
                                  PageXmlRepository pageXmlRepository,
                                  WorkspaceAccessService workspaceAccessService,
@@ -68,7 +71,9 @@ public class DocumentExportService {
                                  PageOrderService pageOrderService,
                                  TextDocumentExportWriter textDocumentExportWriter,
                                  OcrFormatExportWriter ocrFormatExportWriter,
-                                 SpreadsheetExportWriter spreadsheetExportWriter) {
+                                 SpreadsheetExportWriter spreadsheetExportWriter,
+                                 PageImageSourceService pageImageSources) {
+        this.pageImageSources = pageImageSources;
         this.projectRepository = projectRepository;
         this.pageXmlRepository = pageXmlRepository;
         this.workspaceAccessService = workspaceAccessService;
@@ -284,7 +289,7 @@ public class DocumentExportService {
             if (imageVariantSelection != null && primaryImage == null) {
                 continue;
             }
-            Path imagePath = primaryImage == null ? null : resolveUploadPath(primaryImage.getFilePath());
+            Path imagePath = primaryImage == null ? null : imagePath(primaryImage, page);
             if (imagePath != null && !Files.isRegularFile(imagePath)) {
                 log.warn("Ignoring missing image {} while exporting page {}", imagePath, page.getId());
                 imagePath = null;
@@ -313,6 +318,18 @@ public class DocumentExportService {
         }
 
         return exportPages;
+    }
+
+    private Path imagePath(PageImage image, Page page) {
+        if (!image.isRemote()) {
+            return resolveUploadPath(image.getFilePath());
+        }
+        try {
+            return pageImageSources.localFile(image);
+        } catch (IOException | RuntimeException e) {
+            log.warn("Exporting page {} without its linked image: {}", page.getId(), e.getMessage());
+            return null;
+        }
     }
 
     private PageDto emptyPageDto(PageImage image, Path imagePath) {

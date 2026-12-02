@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -72,21 +72,68 @@ class IiifRemoteUrlGuardTest {
         server.start();
         URI start = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/redirect");
 
-        // Private hosts are allowed for the first hop here, so only the redirect check can reject.
         IiifRemoteUrlGuard permissiveFirstHop = new IiifRemoteUrlGuard(true) {
             @Override
-            public void assertAllowed(URI uri) throws java.io.IOException {
+            public void assertAllowed(URI uri, java.util.function.Predicate<String> hostAllowed) throws java.io.IOException {
                 if (!uri.equals(start)) {
-                    new IiifRemoteUrlGuard(false).assertAllowed(uri);
+                    new IiifRemoteUrlGuard(false).assertAllowed(uri, hostAllowed);
                 }
             }
         };
 
-        assertThatThrownBy(() -> permissiveFirstHop.send(
-                IiifRemoteUrlGuard.clientBuilder().build(),
-                start,
-                uri -> HttpRequest.newBuilder(uri).GET().build(),
-                HttpResponse.BodyHandlers.ofByteArray()))
+        assertThatThrownBy(() -> permissiveFirstHop.get(start, Map.of(), Duration.ofSeconds(5)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void appliesHostAllowlistToEveryRedirectHop() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/redirect", exchange -> {
+            exchange.getResponseHeaders().set("Location", "http://localhost:" + port + "/target");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.start();
+        IiifRemoteUrlGuard guard = new IiifRemoteUrlGuard(true);
+
+        assertThatThrownBy(() -> guard.get(
+                URI.create("http://127.0.0.1:" + port + "/redirect"),
+                Map.of(),
+                Duration.ofSeconds(5),
+                host -> host.equals("127.0.0.1")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("localhost");
+    }
+
+    @Test
+    void connectionResolverRejectsPrivateAddressesEvenAfterTheCheck() {
+        IiifRemoteUrlGuard.PublicAddressResolver resolver = new IiifRemoteUrlGuard.PublicAddressResolver(false);
+
+        assertThatThrownBy(() -> resolver.checked("rebinding.example", new InetAddress[]{
+                InetAddress.getByName("93.184.216.34"),
+                InetAddress.getByName("169.254.169.254")}))
+                .isInstanceOf(java.net.UnknownHostException.class)
+                .hasMessageContaining("not allowed");
+    }
+
+    @Test
+    void connectionToPrivateAddressIsRejectedWhenPrivateHostsAreDisallowed() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/manifest", exchange -> {
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        URI target = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/manifest");
+        IiifRemoteUrlGuard skipsUpfrontCheck = new IiifRemoteUrlGuard(false) {
+            @Override
+            public void assertAllowed(URI uri, java.util.function.Predicate<String> hostAllowed) {
+            }
+        };
+
+        assertThatThrownBy(() -> skipsUpfrontCheck.get(target, Map.of(), Duration.ofSeconds(5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not allowed");
     }
 }

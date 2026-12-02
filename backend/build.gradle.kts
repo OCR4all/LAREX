@@ -29,6 +29,7 @@ configurations[pageAudit.runtimeOnlyConfigurationName].extendsFrom(configuration
 dependencies {
 	implementation("com.maxnth:page4j:1.2.0")
 	implementation("com.github.ben-manes.caffeine:caffeine:3.3.1")
+	implementation("org.apache.httpcomponents.client5:httpclient5")
 
 	implementation("org.springframework.boot:spring-boot-starter-cache")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")

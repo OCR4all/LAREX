@@ -19,6 +19,12 @@ public class IiifRuntimeSettings {
     @Column(name = "download_min_interval_ms")
     private Integer downloadMinIntervalMs;
 
+    @Column(name = "linked_images_enabled", nullable = false)
+    private boolean linkedImagesEnabled;
+
+    @Column(name = "linked_images_allowed_hosts", columnDefinition = "TEXT")
+    private String linkedImagesAllowedHosts;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
@@ -39,6 +45,22 @@ public class IiifRuntimeSettings {
 
     public void setDownloadMinIntervalMs(Integer downloadMinIntervalMs) {
         this.downloadMinIntervalMs = downloadMinIntervalMs;
+    }
+
+    public boolean isLinkedImagesEnabled() {
+        return linkedImagesEnabled;
+    }
+
+    public void setLinkedImagesEnabled(boolean linkedImagesEnabled) {
+        this.linkedImagesEnabled = linkedImagesEnabled;
+    }
+
+    public String getLinkedImagesAllowedHosts() {
+        return linkedImagesAllowedHosts;
+    }
+
+    public void setLinkedImagesAllowedHosts(String linkedImagesAllowedHosts) {
+        this.linkedImagesAllowedHosts = linkedImagesAllowedHosts;
     }
 
     public LocalDateTime getUpdatedAt() {

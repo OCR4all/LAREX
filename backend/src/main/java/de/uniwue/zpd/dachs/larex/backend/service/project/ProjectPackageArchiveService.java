@@ -182,6 +182,10 @@ public class ProjectPackageArchiveService {
                                    Set<String> declaredPaths,
                                    boolean includesXmlHistory) throws IOException {
         for (ProjectPackageDto.FileDescriptor image : safeList(descriptor.images())) {
+            if (image.linked() != null) {
+                validateLinkedImage(image, pageDirectory);
+                continue;
+            }
             String path = resolvePagePath(pageDirectory, image.path(), "images/");
             validateCommonFileDescriptor(image.path(), image.fileName(), image.variant(), image.baseName(), path);
             requireUnique(declaredPaths, path, "Duplicate declared archive path: ");
@@ -208,6 +212,35 @@ public class ProjectPackageArchiveService {
                 requireUnique(declaredPaths, historyPath, "Duplicate declared archive path: ");
                 validateXml(requireFile(tempDir, historyPath), historyPath);
             }
+        }
+    }
+
+    private void validateLinkedImage(ProjectPackageDto.FileDescriptor image, String pageDirectory) {
+        ProjectPackageDto.LinkedImage linked = image.linked();
+        String where = pageDirectory + " (" + image.fileName() + ")";
+        if (image.path() != null) {
+            throw new IllegalArgumentException("A linked image must not declare an archive path: " + where);
+        }
+        validateCommonFileDescriptor("", image.fileName(), image.variant(), image.baseName(), where);
+        if (linked.width() == null || linked.height() == null || linked.width() <= 0 || linked.height() <= 0) {
+            throw new IllegalArgumentException("A linked image needs positive width and height: " + where);
+        }
+        requireHttpUrl(linked.url(), where);
+        if (linked.serviceUrl() != null) {
+            requireHttpUrl(linked.serviceUrl(), where);
+        }
+    }
+
+    private static void requireHttpUrl(String value, String where) {
+        java.net.URI uri;
+        try {
+            uri = java.net.URI.create(value);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new IllegalArgumentException("A linked image URL is invalid: " + where);
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if ((!scheme.equals("http") && !scheme.equals("https")) || uri.getHost() == null) {
+            throw new IllegalArgumentException("A linked image URL must use http or https: " + where);
         }
     }
 

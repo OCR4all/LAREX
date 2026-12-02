@@ -12,15 +12,14 @@ import java.net.ConnectException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.net.http.HttpTimeoutException;
+import java.net.SocketTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.Map;
+import java.util.function.Predicate;
 
 @Service
 public class IiifImageDownloader {
@@ -28,67 +27,52 @@ public class IiifImageDownloader {
     private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(60);
     private static final int MAX_HTTP_ATTEMPTS = 3;
 
+    private static final Map<String, String> REQUEST_HEADERS = Map.of(
+            "Accept", "image/*, */*;q=0.8",
+            "User-Agent", "LAREX IIIF Import");
+
     private final IiifRemoteRequestThrottler requestThrottler;
-    private final HttpClient httpClient;
     private final IiifRemoteUrlGuard urlGuard;
 
     @Autowired
     public IiifImageDownloader(IiifRemoteRequestThrottler requestThrottler, IiifRemoteUrlGuard urlGuard) {
-        this(requestThrottler, IiifRemoteUrlGuard.clientBuilder()
-                .connectTimeout(HTTP_TIMEOUT)
-                .build(), urlGuard);
-    }
-
-    IiifImageDownloader(IiifRemoteRequestThrottler requestThrottler, HttpClient httpClient, IiifRemoteUrlGuard urlGuard) {
         this.requestThrottler = requestThrottler;
-        this.httpClient = httpClient;
         this.urlGuard = urlGuard;
     }
 
     public DownloadedImage download(String imageUrl, String pageName, long maxBytes) throws IOException {
+        return download(imageUrl, pageName, maxBytes, host -> true);
+    }
+
+    public DownloadedImage download(String imageUrl, String pageName, long maxBytes, Predicate<String> hostAllowed)
+            throws IOException {
         if (maxBytes <= 0) {
             throw new DownloadSizeLimitExceededException(maxBytes, 0);
         }
         try {
             for (int attempt = 0; attempt < MAX_HTTP_ATTEMPTS; attempt++) {
                 requestThrottler.awaitDownloadRequestSlot(imageUrl);
-                HttpResponse<InputStream> response = urlGuard.send(
-                        httpClient,
-                        new URI(imageUrl),
-                        uri -> HttpRequest.newBuilder()
-                                .uri(uri)
-                                .timeout(HTTP_TIMEOUT)
-                                .GET()
-                                .header("Accept", "image/*, */*;q=0.8")
-                                .header("User-Agent", "LAREX IIIF Import")
-                                .build(),
-                        HttpResponse.BodyHandlers.ofInputStream()
-                );
-                if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                    long contentLength = response.headers().firstValueAsLong("content-length").orElse(-1L);
-                    if (contentLength > maxBytes) {
-                        try (InputStream ignored = response.body()) {
-                            throw new DownloadSizeLimitExceededException(maxBytes, contentLength);
+                try (IiifRemoteUrlGuard.RemoteResponse response = urlGuard.get(
+                        new URI(imageUrl), REQUEST_HEADERS, HTTP_TIMEOUT, hostAllowed)) {
+                    if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                        if (response.contentLength() > maxBytes) {
+                            throw new DownloadSizeLimitExceededException(maxBytes, response.contentLength());
+                        }
+                        Path tempFile = Files.createTempFile("larex-iiif-", ".download");
+                        try {
+                            long sizeBytes = copyBounded(response.body(), tempFile, maxBytes);
+                            DetectedImage detectedImage = validateImage(tempFile);
+                            return new DownloadedImage(
+                                    tempFile,
+                                    detectedImage.mimeType(),
+                                    detectedImage.extension(),
+                                    sizeBytes
+                            );
+                        } catch (Exception e) {
+                            Files.deleteIfExists(tempFile);
+                            throw e;
                         }
                     }
-
-                    Path tempFile = Files.createTempFile("larex-iiif-", ".download");
-                    try (InputStream body = response.body()) {
-                        long sizeBytes = copyBounded(body, tempFile, maxBytes);
-                        DetectedImage detectedImage = validateImage(tempFile);
-                        return new DownloadedImage(
-                                tempFile,
-                                detectedImage.mimeType(),
-                                detectedImage.extension(),
-                                sizeBytes
-                        );
-                    } catch (Exception e) {
-                        Files.deleteIfExists(tempFile);
-                        throw e;
-                    }
-                }
-
-                try (InputStream ignored = response.body()) {
                     if (requestThrottler.isRateLimitResponse(response.statusCode(), response.headers())
                             && attempt < MAX_HTTP_ATTEMPTS - 1) {
                         requestThrottler.deferAfterRateLimit(imageUrl, response.headers(), attempt);
@@ -98,7 +82,7 @@ public class IiifImageDownloader {
                 }
             }
             throw new IOException(buildStatusMessage(429));
-        } catch (HttpTimeoutException e) {
+        } catch (SocketTimeoutException e) {
             throw new IOException("Timed out while downloading the IIIF image for " + pageName + ".", e);
         } catch (ConnectException e) {
             throw new IOException("Could not reach the IIIF image server for " + pageName + ".", e);
@@ -112,9 +96,6 @@ public class IiifImageDownloader {
                     "Could not download the IIIF image for " + pageName + " because of a network error.",
                     e
             );
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while downloading image for " + pageName, e);
         } catch (URISyntaxException | IllegalArgumentException e) {
             throw new IOException("IIIF image URL is invalid or not allowed: " + imageUrl, e);
         }

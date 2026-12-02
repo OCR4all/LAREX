@@ -92,6 +92,9 @@ public class PageMoveFileService {
     public void copyAssets(List<String> pageIds, String workspaceId, String destinationProjectId,
                            String userId, Changes changes) throws IOException {
         for (PageImage image : images.findByPageIdIn(pageIds)) {
+            if (image.isRemote()) {
+                continue;
+            }
             var stored = copy(image.getFilePath(), image.getFileName(), image.getMimeType(),
                     workspaceId, destinationProjectId, StoredFileType.IMG, userId, changes);
             image.setFilePath(stored.storagePath());
@@ -115,6 +118,9 @@ public class PageMoveFileService {
     public long copiedAssetBytes(List<String> pageIds) throws IOException {
         long bytes = 0;
         for (PageImage image : images.findByPageIdIn(pageIds)) {
+            if (image.isRemote()) {
+                continue;
+            }
             bytes += Files.size(storage.resolveUploadPath(image.getFilePath()));
             if (image.getThumbnailPath() != null && !image.getThumbnailPath().isBlank()) {
                 bytes += Files.size(storage.resolveUploadPath(image.getThumbnailPath()));
@@ -131,6 +137,10 @@ public class PageMoveFileService {
                                 String userId, Changes changes) throws IOException {
         List<String> sourceIds = List.copyOf(copies.keySet());
         for (PageImage source : images.findByPageIdIn(sourceIds)) {
+            if (source.isRemote()) {
+                images.save(PageImage.linkedCopy(source, copies.get(source.getPage().getId())));
+                continue;
+            }
             var stored = copy(source.getFilePath(), source.getFileName(), source.getMimeType(),
                     workspaceId, destinationProjectId, StoredFileType.IMG, userId, changes, false);
             PageImage image = new PageImage(source.getFileName(), stored.storagePath(), source.getMimeType(),

@@ -14,6 +14,44 @@ import java.time.LocalDateTime;
 @EntityListeners(AuditingEntityListener.class)
 public class PageImage {
 
+    public enum SourceKind {
+        MANAGED,
+        REMOTE
+    }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source_kind", length = 16, nullable = false)
+    private SourceKind sourceKind = SourceKind.MANAGED;
+
+    @Column(name = "remote_url", columnDefinition = "TEXT")
+    private String remoteUrl;
+
+    @Column(name = "remote_service_url", columnDefinition = "TEXT")
+    private String remoteServiceUrl;
+
+    @Column(name = "remote_service_version", length = 8)
+    private String remoteServiceVersion;
+
+    @Column(name = "width")
+    private Integer width;
+
+    @Column(name = "height")
+    private Integer height;
+
+    public SourceKind getSourceKind() { return sourceKind == null ? SourceKind.MANAGED : sourceKind; }
+    public void setSourceKind(SourceKind sourceKind) { this.sourceKind = sourceKind; }
+    public boolean isRemote() { return getSourceKind() == SourceKind.REMOTE; }
+    public String getRemoteUrl() { return remoteUrl; }
+    public void setRemoteUrl(String remoteUrl) { this.remoteUrl = remoteUrl; }
+    public String getRemoteServiceUrl() { return remoteServiceUrl; }
+    public void setRemoteServiceUrl(String remoteServiceUrl) { this.remoteServiceUrl = remoteServiceUrl; }
+    public String getRemoteServiceVersion() { return remoteServiceVersion; }
+    public void setRemoteServiceVersion(String remoteServiceVersion) { this.remoteServiceVersion = remoteServiceVersion; }
+    public Integer getWidth() { return width; }
+    public void setWidth(Integer width) { this.width = width; }
+    public Integer getHeight() { return height; }
+    public void setHeight(Integer height) { this.height = height; }
+
     @Enumerated(EnumType.STRING)
     @Column(name = "image_type", length = 16, updatable = false)
     private ImageType imageType;
@@ -28,7 +66,6 @@ public class PageImage {
     @Column(nullable = false)
     private String fileName;
 
-    @Column(nullable = false)
     private String filePath;
 
     @Column(nullable = false)
@@ -68,6 +105,19 @@ public class PageImage {
         this.variant = variant;
         this.baseName = baseName;
         this.page = page;
+    }
+
+    public static PageImage linkedCopy(PageImage source, Page page) {
+        PageImage copy = new PageImage(source.getFileName(), null, source.getMimeType(), 0L,
+                source.getVariant(), source.getBaseName(), page);
+        copy.setSourceKind(SourceKind.REMOTE);
+        copy.setRemoteUrl(source.getRemoteUrl());
+        copy.setRemoteServiceUrl(source.getRemoteServiceUrl());
+        copy.setRemoteServiceVersion(source.getRemoteServiceVersion());
+        copy.setWidth(source.getWidth());
+        copy.setHeight(source.getHeight());
+        copy.setImageType(source.getImageType());
+        return copy;
     }
 
     public String getId() {

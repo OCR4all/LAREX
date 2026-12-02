@@ -83,7 +83,7 @@ class PageControllerExportTest {
         PageController controller = new PageController(pageService, subtaskService, pageFilterIndexService,
                 pageIndexStatusReadService, tagLookupService, pageXmlRawEditService, pageXmlConversionService,
                 documentExportService, workspaceQuotaGuardService, searchPreviewService, pageOrderService,
-                pageTextConfidenceStatsService, pageWorkflowService, archiveIoService);
+                pageTextConfidenceStatsService, pageWorkflowService, archiveIoService, null);
         var project = new Project(); project.setId("project");
         var page = new Page("Page", null, project); page.setId("page");
         var cached = new de.uniwue.zpd.dachs.larex.backend.entity.PageImage("cached.png", "cached.png", "image/png", 1L, "a-cached", "Page", page);
@@ -104,7 +104,7 @@ class PageControllerExportTest {
         PageController controller = new PageController(pageService, subtaskService, pageFilterIndexService,
                 pageIndexStatusReadService, tagLookupService, pageXmlRawEditService, pageXmlConversionService,
                 documentExportService, workspaceQuotaGuardService, searchPreviewService, pageOrderService,
-                pageTextConfidenceStatsService, pageWorkflowService, archiveIoService);
+                pageTextConfidenceStatsService, pageWorkflowService, archiveIoService, null);
         var image = new de.uniwue.zpd.dachs.larex.backend.entity.PageImage(); image.setId("image");
         when(pageService.getPageImages("page", "user")).thenReturn(java.util.List.of(image));
         when(pageService.imageType(image)).thenReturn(de.uniwue.zpd.dachs.larex.backend.entity.ImageType.BINARY);
@@ -130,7 +130,8 @@ class PageControllerExportTest {
                 pageOrderService,
                 pageTextConfidenceStatsService,
                 pageWorkflowService,
-                archiveIoService
+                archiveIoService,
+                null
         );
 
         byte[] body = "hello".getBytes();
@@ -169,7 +170,8 @@ class PageControllerExportTest {
                 pageOrderService,
                 pageTextConfidenceStatsService,
                 pageWorkflowService,
-                archiveIoService
+                archiveIoService,
+                null
         );
         ReflectionTestUtils.setField(controller, "uploadDir", tempDir.toString());
 
@@ -221,7 +223,8 @@ class PageControllerExportTest {
                 pageOrderService,
                 pageTextConfidenceStatsService,
                 pageWorkflowService,
-                archiveIoService
+                archiveIoService,
+                null
         );
         ReflectionTestUtils.setField(controller, "uploadDir", tempDir.toString());
 

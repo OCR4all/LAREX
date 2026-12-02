@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.action;
 
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import de.uniwue.zpd.dachs.larex.backend.service.image.ImageTypeService;
 import de.uniwue.zpd.dachs.larex.backend.entity.ImageType;
 import de.uniwue.zpd.dachs.larex.backend.dto.action.ActionDto;
@@ -68,6 +69,8 @@ public class ActionTrainingSnapshotService {
     private final WorkspaceQuotaGuardService workspaceQuotaGuardService;
     private final WorkspaceQuotaRefreshService workspaceQuotaRefreshService;
 
+    private final PageImageSourceService pageImageSources;
+
     public ActionTrainingSnapshotService(DatasetRepository datasetRepository,
                                          DatasetItemRepository datasetItemRepository,
                                          PageRepository pageRepository,
@@ -78,7 +81,9 @@ public class ActionTrainingSnapshotService {
                                          UploadPathService uploadPathService,
                                          WorkspaceQuotaGuardService workspaceQuotaGuardService,
                                          WorkspaceQuotaRefreshService workspaceQuotaRefreshService,
-                                         ActionInputSnapshotRepository snapshotRepository, ImageTypeService imageTypes) {
+                                         ActionInputSnapshotRepository snapshotRepository, ImageTypeService imageTypes,
+                                         PageImageSourceService pageImageSources) {
+        this.pageImageSources = pageImageSources;
         this.imageTypes = imageTypes;
         this.snapshotRepository = snapshotRepository;
         this.datasetRepository = datasetRepository;
@@ -638,7 +643,7 @@ public class ActionTrainingSnapshotService {
         Set<String> selectedImageIds = new LinkedHashSet<>(item.getSelectedSourceImageIds());
         List<ActionDto.TrainingImageChoice> images = pageImageRepository.findByPageId(page.getId()).stream()
                 .filter(image -> selectedImageIds.contains(image.getId()))
-                .filter(image -> Files.isRegularFile(uploadPathService.resolve(image.getFilePath())))
+                .filter(image -> image.isRemote() || Files.isRegularFile(uploadPathService.resolve(image.getFilePath())))
                 .map(image -> new ActionDto.TrainingImageChoice(image.getId(), image.getFileName(), image.getVariant(), image.getImageType()))
                 .toList();
         return new ResolvedOverview(xmlAvailable, images, page.getWorkflowState());
@@ -655,8 +660,22 @@ public class ActionTrainingSnapshotService {
     }
 
     private ResolvedFile resolved(PageImage file) {
+        Path path;
+        try {
+            path = pageImageSources.localFile(file);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        long size = file.getFileSize() == null ? 0L : file.getFileSize();
+        if (file.isRemote()) {
+            try {
+                size = Files.size(path);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
         return new ResolvedFile(file.getId(), file.getFileName(), file.getVariant(), file.getMimeType(),
-                file.getFileSize() == null ? 0L : file.getFileSize(), uploadPathService.resolve(file.getFilePath()), imageTypes.typeOf(file));
+                size, path, imageTypes.typeOf(file));
     }
 
     private ResolvedFile resolved(PageXml file) {

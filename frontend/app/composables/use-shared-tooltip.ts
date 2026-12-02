@@ -25,6 +25,7 @@ export function useSharedTooltip(root: () => Document | HTMLElement | null = () 
 
   function show(target: HTMLElement, delay: number) {
     clearTimer()
+    if ('tooltipTruncated' in target.dataset && target.scrollWidth <= target.clientWidth) return
     showTimer = setTimeout(() => {
       showTimer = null
       if (!target.isConnected) return

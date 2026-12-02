@@ -200,7 +200,21 @@ public class ProjectPackageDto {
             String path,
             String fileName,
             String variant,
-            String baseName
+            String baseName,
+            LinkedImage linked
+    ) {
+        public FileDescriptor(String path, String fileName, String variant, String baseName) {
+            this(path, fileName, variant, baseName, null);
+        }
+    }
+
+    public record LinkedImage(
+            String url,
+            String serviceUrl,
+            String serviceVersion,
+            Integer width,
+            Integer height,
+            String mimeType
     ) {
     }
 

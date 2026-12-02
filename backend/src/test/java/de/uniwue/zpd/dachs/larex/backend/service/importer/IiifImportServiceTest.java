@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.importer;
 
+import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceLinkedImagesService;
 import tools.jackson.databind.ObjectMapper;
 import de.uniwue.zpd.dachs.larex.backend.config.IiifProperties;
 import de.uniwue.zpd.dachs.larex.backend.dto.IiifImportDto;
@@ -18,6 +19,7 @@ import de.uniwue.zpd.dachs.larex.backend.service.page.PageOrderService;
 import de.uniwue.zpd.dachs.larex.backend.service.notification.JobRealtimePublisher;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.WorkspaceQuotaGuardService;
 import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceAccessService;
+import de.uniwue.zpd.dachs.larex.backend.service.importer.annotation.IiifAnnotationImporter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,8 +44,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -82,6 +87,7 @@ class IiifImportServiceTest {
     private JobRealtimePublisher jobRealtimePublisher;
 
     private final IiifProperties iiifProperties = new IiifProperties();
+    private final WorkspaceLinkedImagesService linkedImages = mock(WorkspaceLinkedImagesService.class);
     private IiifImportService service;
     private Project project;
 
@@ -102,6 +108,8 @@ class IiifImportServiceTest {
                 previewTaskExecutor,
                 jobRealtimePublisher,
                 new IiifRemoteUrlGuard(true),
+                mock(IiifAnnotationImporter.class),
+                linkedImages,
                 iiifProperties
         );
         lenient().when(pageOrderService.reserveAppendSortOrders(any(), anyInt())).thenAnswer(invocation -> {
@@ -407,7 +415,9 @@ class IiifImportServiceTest {
                 new IiifImportDto.StartJobRequest(
                         preview.previewToken(),
                         null,
-                        List.of(new IiifImportDto.Resolution("canvas-1", "RENAME", "folio 1r copy"))
+                        List.of(new IiifImportDto.Resolution("canvas-1", "RENAME", "folio 1r copy")),
+                        null,
+                        null
                 )
         );
 
@@ -428,6 +438,51 @@ class IiifImportServiceTest {
         assertEquals("IMPORT", payloads.get(1).action());
         assertEquals(2000, payloads.get(1).sortOrder());
         assertEquals("folio 1v", payloads.get(1).finalPageName());
+    }
+
+    @Test
+    void startImportJob_linkModeReservesNoStorage() throws Exception {
+        when(linkedImages.allowsLinking(WORKSPACE_ID)).thenReturn(true);
+        when(iiifImportJobRepository.findActiveJobsForProject(eq(PROJECT_ID), anyList())).thenReturn(List.of());
+        when(iiifImportJobRepository.save(any(IiifImportJob.class))).thenAnswer(invocation -> {
+            IiifImportJob job = invocation.getArgument(0);
+            job.setId("job-1");
+            return job;
+        });
+
+        IiifImportDto.JobResponse response = service.startImportJob(WORKSPACE_ID, PROJECT_ID, USER_ID,
+                new IiifImportDto.StartJobRequest(singleCanvasPreview().previewToken(), null, List.of(), "LINK", null));
+
+        assertEquals(0L, response.estimatedStorageBytes());
+        assertEquals("LINK", response.imageMode());
+        verify(workspaceQuotaGuardService, never()).reserveBytesOrThrow(eq(WORKSPACE_ID), org.mockito.ArgumentMatchers.longThat(bytes -> bytes > 0), anyString());
+    }
+
+    @Test
+    void startImportJob_linkModeRequiresWorkspaceOptIn() throws Exception {
+        when(linkedImages.allowsLinking(WORKSPACE_ID)).thenReturn(false);
+        when(iiifImportJobRepository.findActiveJobsForProject(eq(PROJECT_ID), anyList())).thenReturn(List.of());
+        String token = singleCanvasPreview().previewToken();
+
+        assertThrows(IllegalArgumentException.class, () -> service.startImportJob(WORKSPACE_ID, PROJECT_ID, USER_ID,
+                new IiifImportDto.StartJobRequest(token, null, List.of(), "LINK", null)));
+        verify(iiifImportJobRepository, never()).save(any(IiifImportJob.class));
+    }
+
+    private IiifImportDto.PreviewResponse singleCanvasPreview() throws Exception {
+        return service.previewFromManifestFile(WORKSPACE_ID, PROJECT_ID, USER_ID, new MockMultipartFile(
+                "file", "manifest.json", "application/json", """
+                {
+                  "@context": "http://iiif.io/api/presentation/3/context.json",
+                  "id": "https://example.org/iiif/manifest/link",
+                  "type": "Manifest",
+                  "label": { "en": ["Link"] },
+                  "items": [{
+                    "id": "canvas-1", "type": "Canvas", "label": { "en": ["folio 1r"] }, "width": 1000, "height": 1500,
+                    "items": [{ "items": [{ "body": { "type": "Image", "id": "https://example.org/images/1.jpg", "width": 1000, "height": 1500 } }] }]
+                  }]
+                }
+                """.getBytes(StandardCharsets.UTF_8)));
     }
 
     @Test
@@ -490,7 +545,9 @@ class IiifImportServiceTest {
                 new IiifImportDto.StartJobRequest(
                         preview.previewToken(),
                         null,
-                        List.of(new IiifImportDto.Resolution("canvas-1", "REPLACE", null))
+                        List.of(new IiifImportDto.Resolution("canvas-1", "REPLACE", null)),
+                        null,
+                        null
                 )
         );
 
@@ -556,7 +613,7 @@ class IiifImportServiceTest {
                 WORKSPACE_ID,
                 PROJECT_ID,
                 USER_ID,
-                new IiifImportDto.StartJobRequest(preview.previewToken(), List.of("canvas-2"), List.of())
+                new IiifImportDto.StartJobRequest(preview.previewToken(), List.of("canvas-2"), List.of(), null, null)
         );
 
         assertEquals("job-selected", response.id());
@@ -593,8 +650,8 @@ class IiifImportServiceTest {
         )));
         sourceJob.setWarningsJson("[]");
         sourceJob.setCanvasPayloadJson(new ObjectMapper().writeValueAsString(List.of(
-                new IiifJobCanvasPayload("canvas-1", "Canvas 1", 1, null, "Page 1", "Page 1", "desc", "IMPORT", "https://example.org/images/1.jpg", UNKNOWN_IMAGE_SIZE_ESTIMATE_BYTES, null, "canvas-1", "{}", null, null, null, null, true),
-                new IiifJobCanvasPayload("canvas-2", "Canvas 2", 2, null, "Page 2", "Page 2", "desc", "IMPORT", "https://example.org/images/2.jpg", UNKNOWN_IMAGE_SIZE_ESTIMATE_BYTES, null, "canvas-2", "{}", null, null, null, null, true)
+                new IiifJobCanvasPayload("canvas-1", "Canvas 1", 1, null, "Page 1", "Page 1", "desc", "IMPORT", "https://example.org/images/1.jpg", UNKNOWN_IMAGE_SIZE_ESTIMATE_BYTES, null, "canvas-1", "{}", null, null, null, null, true, null),
+                new IiifJobCanvasPayload("canvas-2", "Canvas 2", 2, null, "Page 2", "Page 2", "desc", "IMPORT", "https://example.org/images/2.jpg", UNKNOWN_IMAGE_SIZE_ESTIMATE_BYTES, null, "canvas-2", "{}", null, null, null, null, true, null)
         )));
         sourceJob.setResultsJson(null);
         when(iiifImportJobItemRepository.findByJobIdOrderByCanvasIndexAsc("job-source"))
@@ -742,7 +799,7 @@ class IiifImportServiceTest {
                         WORKSPACE_ID,
                         PROJECT_ID,
                         USER_ID,
-                        new IiifImportDto.StartJobRequest("expired-token", null, List.of())
+                        new IiifImportDto.StartJobRequest("expired-token", null, List.of(), null, null)
                 )
         );
 

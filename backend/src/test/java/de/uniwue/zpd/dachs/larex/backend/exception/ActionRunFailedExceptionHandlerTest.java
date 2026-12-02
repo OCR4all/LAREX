@@ -30,7 +30,8 @@ class ActionRunFailedExceptionHandlerTest {
         String message = "This Action run has already failed and no longer accepts results: Action heartbeat timed out";
         when(service.receiveResults(eq("run-1"), any(), any(), any())).thenThrow(new ActionRunFailedException(message));
         var mvc = MockMvcBuilders.standaloneSetup(new PublicActionMachineController(
-                        service, mock(ActionPublicBaseUrlService.class), mock(UploadPathService.class)))
+                        service, mock(ActionPublicBaseUrlService.class), mock(UploadPathService.class),
+                        mock(de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler(errorEvents, mock(ErrorEventContextResolver.class), new ObjectMapper()))
                 .build();
 

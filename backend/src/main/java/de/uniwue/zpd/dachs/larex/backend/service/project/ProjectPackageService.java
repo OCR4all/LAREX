@@ -1,5 +1,8 @@
 package de.uniwue.zpd.dachs.larex.backend.service.project;
 
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.LinkedImageMaterializer;
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
+import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceLinkedImagesService;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.RemovalCause;
@@ -144,6 +147,10 @@ public class ProjectPackageService {
     @Value("${larex.project-releases.share-public-base-url}")
     private String projectReleaseSharePublicBaseUrl;
 
+    private final PageImageSourceService pageImageSources;
+    private final LinkedImageMaterializer linkedImageMaterializer;
+    private final WorkspaceLinkedImagesService workspaceLinkedImagesService;
+
     public ProjectPackageService(ProjectRepository projectRepository,
                                  ProjectPackageReleaseRepository projectPackageReleaseRepository,
                                  LibraryRepository libraryRepository,
@@ -171,7 +178,13 @@ public class ProjectPackageService {
                                  PageXmlValidationService pageXmlValidationService,
                                  DocumentExportService documentExportService,
                                  ObjectMapper objectMapper,
-                                 ProjectPackageProperties projectPackageProperties) {
+                                 ProjectPackageProperties projectPackageProperties,
+                                 PageImageSourceService pageImageSources,
+                                 LinkedImageMaterializer linkedImageMaterializer,
+                                 WorkspaceLinkedImagesService workspaceLinkedImagesService) {
+        this.pageImageSources = pageImageSources;
+        this.linkedImageMaterializer = linkedImageMaterializer;
+        this.workspaceLinkedImagesService = workspaceLinkedImagesService;
         this.projectRepository = projectRepository;
         this.projectPackageReleaseRepository = projectPackageReleaseRepository;
         this.libraryRepository = libraryRepository;
@@ -753,7 +766,7 @@ public class ProjectPackageService {
         }
         long reservedBytes = workspaceQuotaGuardService.reserveBytesOrThrow(
                 workspaceId,
-                estimatePersistentImportBytes(importedPackage),
+                estimatePersistentImportBytes(importedPackage, workspaceId),
                 "project-package-import"
         );
         List<String> createdStoragePaths = new ArrayList<>();
@@ -811,10 +824,17 @@ public class ProjectPackageService {
         }
     }
 
-    private long estimatePersistentImportBytes(ProjectPackageArchiveService.ImportedPackage importedPackage) throws IOException {
+    private long estimatePersistentImportBytes(ProjectPackageArchiveService.ImportedPackage importedPackage,
+                                               String workspaceId) throws IOException {
         long totalBytes = 0L;
         for (ProjectPackageArchiveService.ImportedPage page : importedPackage.pages()) {
             for (ProjectPackageDto.FileDescriptor image : safeList(page.descriptor().images())) {
+                if (image.linked() != null) {
+                    if (!keepsLink(workspaceId, image.linked())) {
+                        totalBytes += estimatedLinkedImageBytes(image.linked());
+                    }
+                    continue;
+                }
                 totalBytes += Files.size(page.resolve(importedPackage.root(), image.path()));
             }
             for (ProjectPackageDto.XmlFileDescriptor xml : safeList(page.descriptor().xml())) {
@@ -945,6 +965,22 @@ public class ProjectPackageService {
             List<PageImage> pageImages = new ArrayList<>(page.getImages() == null ? Set.of() : page.getImages());
             pageImages.sort(Comparator.comparing(PageImage::getVariant).thenComparing(PageImage::getFileName));
             for (PageImage image : pageImages) {
+                if (image.isRemote()) {
+                    images.add(new ProjectPackageDto.FileDescriptor(
+                            null,
+                            image.getFileName(),
+                            image.getVariant(),
+                            image.getBaseName(),
+                            new ProjectPackageDto.LinkedImage(
+                                    image.getRemoteUrl(),
+                                    image.getRemoteServiceUrl(),
+                                    image.getRemoteServiceVersion(),
+                                    image.getWidth(),
+                                    image.getHeight(),
+                                    image.getMimeType())
+                    ));
+                    continue;
+                }
                 String archiveName = uniqueArchivePath(
                         sanitizeArchiveName(image.getFileName(), image.getVariant() + fileExtension(image.getFileName())),
                         usedImageNames
@@ -1247,6 +1283,14 @@ public class ProjectPackageService {
             page = pageRepository.save(page);
 
             for (ProjectPackageDto.FileDescriptor imageDescriptor : safeList(descriptor.images())) {
+                if (imageDescriptor.linked() != null) {
+                    PageImage linkedImage = importLinkedImage(imageDescriptor, page, project, userId, createdStoragePaths);
+                    if (linkedImage != null) {
+                        page.getImages().add(linkedImage);
+                        imageCount++;
+                    }
+                    continue;
+                }
                 Path source = importedPage.resolve(importedPackage.root(), imageDescriptor.path());
                 var stored = hierarchicalFileStorageService.storeFromPath(
                         source,
@@ -1796,13 +1840,15 @@ public class ProjectPackageService {
                         sanitizeArchiveName(image.getFileName(), image.getVariant() + fileExtension(image.getFileName())),
                         usedEntryPaths
                 );
-                Path source = resolveExportFile(
-                        page,
-                        "image",
-                        image.getFileName(),
-                        image.getFilePath(),
-                        exportWarnings
-                );
+                Path source = image.isRemote()
+                        ? resolveLinkedExportFile(page, image, exportWarnings)
+                        : resolveExportFile(
+                                page,
+                                "image",
+                                image.getFileName(),
+                                image.getFilePath(),
+                                exportWarnings
+                        );
                 if (source == null) {
                     continue;
                 }
@@ -1866,6 +1912,51 @@ public class ProjectPackageService {
                                 Collection<String> warnings) throws IOException {
         pageXmlConversionService.writeFileToVersion(source, targetPageXmlVersion, output,
                 warning -> warnings.add("Page '" + page.getName() + "', XML '" + xml.getFileName() + "': " + warning));
+    }
+
+    private Path resolveLinkedExportFile(Page page, PageImage image, Collection<String> exportWarnings) {
+        try {
+            return pageImageSources.localFile(image);
+        } catch (IOException | RuntimeException exception) {
+            exportWarnings.add("Page '" + page.getName() + "': linked image '" + image.getFileName()
+                    + "' could not be loaded from its source (" + exception.getMessage() + ").");
+            return null;
+        }
+    }
+
+    private static long estimatedLinkedImageBytes(ProjectPackageDto.LinkedImage linked) {
+        return Math.max(0L, (long) linked.width() * linked.height() / 2L);
+    }
+
+    private boolean keepsLink(String workspaceId, ProjectPackageDto.LinkedImage linked) {
+        return workspaceLinkedImagesService.allowsLinking(workspaceId, linked.url(), linked.serviceUrl());
+    }
+
+    private PageImage importLinkedImage(ProjectPackageDto.FileDescriptor descriptor,
+                                        Page page,
+                                        Project project,
+                                        String userId,
+                                        List<String> createdStoragePaths) throws IOException {
+        ProjectPackageDto.LinkedImage linked = descriptor.linked();
+        PageImage image = new PageImage(descriptor.fileName(), null,
+                linked.mimeType() == null ? detectMimeType(descriptor.fileName(), "image/jpeg") : linked.mimeType(),
+                0L, descriptor.variant(), descriptor.baseName(), page);
+        image.setSourceKind(PageImage.SourceKind.REMOTE);
+        image.setRemoteUrl(linked.url());
+        image.setRemoteServiceUrl(linked.serviceUrl());
+        image.setRemoteServiceVersion(linked.serviceVersion());
+        image.setWidth(linked.width());
+        image.setHeight(linked.height());
+        String workspaceId = project.getLibrary().getWorkspaceId();
+        if (keepsLink(workspaceId, linked)) {
+            return image;
+        }
+        var stored = linkedImageMaterializer.store(image, workspaceId, project.getId(), userId);
+        createdStoragePaths.add(stored.storagePath());
+        PageImage managed = new PageImage(descriptor.fileName(), stored.storagePath(), stored.mimeType(),
+                stored.sizeBytes(), descriptor.variant(), descriptor.baseName(), page);
+        managed.setImageType(stored.imageType());
+        return managed;
     }
 
     private Path resolveExportFile(Page page,

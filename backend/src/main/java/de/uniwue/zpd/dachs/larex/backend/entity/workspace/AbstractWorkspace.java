@@ -78,6 +78,9 @@ public abstract class AbstractWorkspace {
     @Column(name = "allow_editors_edit_page_tags", nullable = false)
     private boolean allowEditorsToEditPageTags = false;
 
+    @Column(name = "allow_linked_remote_images", nullable = false)
+    private boolean allowLinkedRemoteImages = true;
+
     @Column(name = "default_review_required", nullable = false)
     private boolean defaultReviewRequired = false;
 
@@ -260,6 +263,14 @@ public abstract class AbstractWorkspace {
 
     public void setAllowEditorsToEditPageTags(boolean allowEditorsToEditPageTags) {
         this.allowEditorsToEditPageTags = allowEditorsToEditPageTags;
+    }
+
+    public boolean isAllowLinkedRemoteImages() {
+        return allowLinkedRemoteImages;
+    }
+
+    public void setAllowLinkedRemoteImages(boolean allowLinkedRemoteImages) {
+        this.allowLinkedRemoteImages = allowLinkedRemoteImages;
     }
 
     @Override

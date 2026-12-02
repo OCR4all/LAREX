@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.controller.action;
 
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import de.uniwue.zpd.dachs.larex.backend.dto.action.ActionDto;
 import de.uniwue.zpd.dachs.larex.backend.service.action.ActionPublicBaseUrlService;
 import de.uniwue.zpd.dachs.larex.backend.service.action.ActionRunService;
@@ -36,13 +37,16 @@ public class PublicActionMachineController {
     private final ActionRunService actionRunService;
     private final ActionPublicBaseUrlService publicBaseUrlService;
     private final UploadPathService uploadPathService;
+    private final PageImageSourceService pageImageSources;
 
     public PublicActionMachineController(ActionRunService actionRunService,
                                          ActionPublicBaseUrlService publicBaseUrlService,
-                                         UploadPathService uploadPathService) {
+                                         UploadPathService uploadPathService,
+                                         PageImageSourceService pageImageSources) {
         this.actionRunService = actionRunService;
         this.publicBaseUrlService = publicBaseUrlService;
         this.uploadPathService = uploadPathService;
+        this.pageImageSources = pageImageSources;
     }
 
     @GetMapping("/{runId}/input")
@@ -63,7 +67,9 @@ public class PublicActionMachineController {
         ActionRunService.MachineFile file = actionRunService.resolveMachineFile(runId, authorizationHeader, type, fileId);
         Path path;
         try {
-            path = uploadPathService.resolve(file.storagePath());
+            path = file.linkedImage() != null
+                    ? pageImageSources.localFile(file.linkedImage())
+                    : uploadPathService.resolve(file.storagePath());
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }

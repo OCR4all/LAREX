@@ -69,6 +69,9 @@ interface ImageResponse {
   variant: string
   baseName: string
   thumbnailPath?: string
+  sourceKind?: 'MANAGED' | 'REMOTE'
+  sourceHost?: string | null
+  remoteUrl?: string | null
 }
 
 interface XmlResponse {
@@ -145,7 +148,9 @@ export async function loadSinglePageData(projectId: string, page: PageResponse |
     fileName: img.fileName,
     type: img.variant || undefined,
     imageType: img.imageType,
-    label: img.variant || img.fileName
+    label: img.variant || img.fileName,
+    linkedHost: img.sourceKind === 'REMOTE' ? img.sourceHost ?? 'remote source' : null,
+    linkedUrl: img.sourceKind === 'REMOTE' ? safeExternalUrl(img.remoteUrl) : null
   }))
 
   const mappedXmlFiles: XmlFile[] = xmlFiles.map(xml => ({
@@ -191,4 +196,14 @@ export async function loadProjectPages(
     .map(page => loadSinglePageData(projectId, page))
 
   return await Promise.all(pageDataPromises)
+}
+
+function safeExternalUrl(url: string | null | undefined): string | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null
+  } catch {
+    return null
+  }
 }

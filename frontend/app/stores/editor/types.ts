@@ -38,6 +38,8 @@ export interface ImageVariant {
   fileName?: string
   type?: string
   label: string
+  linkedHost?: string | null
+  linkedUrl?: string | null
 }
 
 export type AnnotationApiMode = 'PROJECT' | 'DATASET_LINK' | 'DATASET_COPY'

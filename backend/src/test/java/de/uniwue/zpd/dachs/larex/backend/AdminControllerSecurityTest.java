@@ -285,6 +285,8 @@ class AdminControllerSecurityTest {
                 100,
                 25,
                 25,
+                false,
+                java.util.List.of(),
                 LocalDateTime.of(2026, 7, 6, 12, 0),
                 "admin-1"
         );

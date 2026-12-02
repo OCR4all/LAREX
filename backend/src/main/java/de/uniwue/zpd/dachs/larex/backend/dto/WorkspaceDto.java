@@ -29,6 +29,8 @@ public class WorkspaceDto {
         REVIEW_REQUIRED
     }
 
+    public record LinkedRemoteImagesRequest(boolean enabled) {}
+
     public record ProjectDefaultsImpact(
             int affectedProjects,
             int skippedLockedProjects

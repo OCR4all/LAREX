@@ -23,6 +23,10 @@ public class IiifProperties {
     @Max(1_073_741_824)
     private long maxManifestBytes = 67_108_864L;
 
+    @Min(65_536)
+    @Max(1_073_741_824)
+    private long maxAnnotationBytes = 33_554_432L;
+
     @Valid
     private ExecutorPoolProperties previewAsync = new ExecutorPoolProperties(2, 4, 100);
 
@@ -30,6 +34,9 @@ public class IiifProperties {
     private ExecutorPoolProperties downloadAsync = new ExecutorPoolProperties(1, 2, 50);
 
     private boolean allowPrivateNetworkHosts = false;
+
+    @Valid
+    private LinkedImages linkedImages = new LinkedImages();
 
     @Min(30_000)
     @Max(3_600_000)
@@ -67,6 +74,14 @@ public class IiifProperties {
         this.maxManifestBytes = maxManifestBytes;
     }
 
+    public long getMaxAnnotationBytes() {
+        return maxAnnotationBytes;
+    }
+
+    public void setMaxAnnotationBytes(long maxAnnotationBytes) {
+        this.maxAnnotationBytes = maxAnnotationBytes;
+    }
+
     public ExecutorPoolProperties getPreviewAsync() {
         return previewAsync;
     }
@@ -89,6 +104,14 @@ public class IiifProperties {
 
     public void setAllowPrivateNetworkHosts(boolean allowPrivateNetworkHosts) {
         this.allowPrivateNetworkHosts = allowPrivateNetworkHosts;
+    }
+
+    public LinkedImages getLinkedImages() {
+        return linkedImages;
+    }
+
+    public void setLinkedImages(LinkedImages linkedImages) {
+        this.linkedImages = linkedImages;
     }
 
     public long getWorkerLeaseDurationMs() {
@@ -118,5 +141,65 @@ public class IiifProperties {
     @AssertTrue(message = "worker heartbeat interval must be shorter than the worker lease duration")
     public boolean isWorkerHeartbeatShorterThanLease() {
         return workerHeartbeatIntervalMs < workerLeaseDurationMs;
+    }
+
+    public static class LinkedImages {
+
+        private String cacheDir;
+
+        @Min(67_108_864)
+        private long cacheMaxBytes = 10_737_418_240L;
+
+        @Min(1)
+        @Max(8_760)
+        private int cacheTtlHours = 168;
+
+        @Min(1)
+        @Max(64)
+        private int maxConcurrentFetches = 8;
+
+        @Min(1_000)
+        @Max(600_000)
+        private int fetchTimeoutMs = 60_000;
+
+        public String getCacheDir() {
+            return cacheDir;
+        }
+
+        public void setCacheDir(String cacheDir) {
+            this.cacheDir = cacheDir;
+        }
+
+        public long getCacheMaxBytes() {
+            return cacheMaxBytes;
+        }
+
+        public void setCacheMaxBytes(long cacheMaxBytes) {
+            this.cacheMaxBytes = cacheMaxBytes;
+        }
+
+        public int getCacheTtlHours() {
+            return cacheTtlHours;
+        }
+
+        public void setCacheTtlHours(int cacheTtlHours) {
+            this.cacheTtlHours = cacheTtlHours;
+        }
+
+        public int getMaxConcurrentFetches() {
+            return maxConcurrentFetches;
+        }
+
+        public void setMaxConcurrentFetches(int maxConcurrentFetches) {
+            this.maxConcurrentFetches = maxConcurrentFetches;
+        }
+
+        public int getFetchTimeoutMs() {
+            return fetchTimeoutMs;
+        }
+
+        public void setFetchTimeoutMs(int fetchTimeoutMs) {
+            this.fetchTimeoutMs = fetchTimeoutMs;
+        }
     }
 }

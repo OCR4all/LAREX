@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.xml;
 
+import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import com.maxnth.page4j.formats.SourceImage;
 import de.uniwue.zpd.dachs.larex.backend.entity.PageImage;
 import de.uniwue.zpd.dachs.larex.backend.entity.PageXml;
@@ -46,7 +47,10 @@ public class PageXmlCanonicalizationService {
             }
             List<PageImage> images = ImageFileUtils.sortForDisplay(pageImageRepository.findByPageId(pageId), null);
             return SourceImages.matching(images, PageImage::getFileName, imageFilename)
-                    .flatMap(image -> SourceImages.read(hierarchicalFileStorageService.resolveUploadPath(image.getFilePath())));
+                    .flatMap(image -> image.isRemote()
+                            ? PageImageSourceService.storedDimensions(image)
+                                    .map(d -> new SourceImage(d.width(), d.height(), 0, 0))
+                            : SourceImages.read(hierarchicalFileStorageService.resolveUploadPath(image.getFilePath())));
         };
     }
 
