@@ -23,14 +23,6 @@ services:
       LAREX_ACTIONS_ENDPOINT_ALLOWED_ORIGINS: ${LAREX_ACTIONS_ENDPOINT_ALLOWED_ORIGINS:-http://action-kraken-segmentation:9000,http://action-kraken-layout-training:9000,http://mock-action-processor:9000}
       LAREX_ACTION_ENDPOINT_SECRET_KRAKEN_SEGMENTATION_V1: ${LAREX_ACTION_ENDPOINT_SECRET_KRAKEN_SEGMENTATION_V1:?Run scripts/operations/bootstrap-env-secrets.sh actions first}
       LAREX_ACTION_ENDPOINT_SECRET_KRAKEN_LAYOUT_TRAINING_V1: ${LAREX_ACTION_ENDPOINT_SECRET_KRAKEN_LAYOUT_TRAINING_V1:?Run scripts/operations/bootstrap-env-secrets.sh actions first}
-      LAREX_DEV_KRAKEN_ACTION_ENABLED: ${LAREX_DEV_KRAKEN_ACTION_ENABLED:-true}
-      LAREX_DEV_KRAKEN_ACTION_ENDPOINT_URL: http://action-kraken-segmentation:9000/dispatch
-      LAREX_DEV_KRAKEN_ACTION_HEALTH_URL: http://action-kraken-segmentation:9000/health
-      LAREX_DEV_KRAKEN_ACTION_PREFLIGHT_URL: http://action-kraken-segmentation:9000/preflight
-      LAREX_DEV_KRAKEN_TRAINING_ACTION_ENABLED: ${LAREX_DEV_KRAKEN_TRAINING_ACTION_ENABLED:-true}
-      LAREX_DEV_KRAKEN_TRAINING_ACTION_ENDPOINT_URL: http://action-kraken-layout-training:9000/dispatch
-      LAREX_DEV_KRAKEN_TRAINING_ACTION_HEALTH_URL: http://action-kraken-layout-training:9000/health
-      LAREX_DEV_KRAKEN_TRAINING_ACTION_PREFLIGHT_URL: http://action-kraken-layout-training:9000/preflight
 
   action-kraken-segmentation:
     <<: *action-processor-defaults

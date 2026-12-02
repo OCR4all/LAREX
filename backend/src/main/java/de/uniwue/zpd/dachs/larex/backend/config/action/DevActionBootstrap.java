@@ -24,8 +24,6 @@ public class DevActionBootstrap implements ApplicationRunner {
     private static final String MOCK_TRAINING_PROCESSOR_KEY = "mock-training";
     private static final String MOCK_OCR_EVALUATION_PROCESSOR_KEY = "mock-ocr-evaluation";
     private static final String MOCK_LAYOUT_EVALUATION_PROCESSOR_KEY = "mock-layout-evaluation";
-    private static final String KRAKEN_PROCESSOR_KEY = "kraken-segmentation";
-    private static final String KRAKEN_TRAINING_PROCESSOR_KEY = "kraken-layout-training";
 
     private final ActionDefinitionService actionDefinitionService;
     private final ActionProcessorDefinitionRepository definitionRepository;
@@ -93,28 +91,6 @@ public class DevActionBootstrap implements ApplicationRunner {
                         mockTrainingProcessor.getEndpointUrl(),
                         mockTrainingProcessor.getHealthUrl(),
                         mockTrainingProcessor.getPreflightUrl()
-                )
-        );
-
-        DevProcessor krakenProcessor = actionProperties.getDev().getKrakenProcessor();
-        upsertDevAction(
-                KRAKEN_PROCESSOR_KEY,
-                krakenProcessor.isEnabled(),
-                krakenProcessorYaml(
-                        krakenProcessor.getEndpointUrl(),
-                        krakenProcessor.getHealthUrl(),
-                        krakenProcessor.getPreflightUrl()
-                )
-        );
-
-        DevProcessor krakenTrainingProcessor = actionProperties.getDev().getKrakenTrainingProcessor();
-        upsertDevAction(
-                KRAKEN_TRAINING_PROCESSOR_KEY,
-                krakenTrainingProcessor.isEnabled(),
-                krakenTrainingProcessorYaml(
-                        krakenTrainingProcessor.getEndpointUrl(),
-                        krakenTrainingProcessor.getHealthUrl(),
-                        krakenTrainingProcessor.getPreflightUrl()
                 )
         );
     }
@@ -287,52 +263,6 @@ public class DevActionBootstrap implements ApplicationRunner {
         upsertDevAction(key, processor.isEnabled(), yaml);
     }
 
-    private String krakenProcessorYaml(String endpointUrl, String healthUrl, String preflightUrl) {
-        return """
-                version: 1
-                id: kraken-segmentation
-                name: Kraken Segmentation
-                description: Runs Kraken OCR baseline segmentation and incrementally imports PAGE XML.
-                tags: [layout, segmentation]
-                targets:
-                  - PAGE
-                  - REGION
-
-                endpoint:
-                  url: %s
-                  healthUrl: %s
-                  preflightUrl: %s
-                  timeoutSeconds: 30
-                  auth:
-                    type: hmac
-                    secretRef: kraken-segmentation-v1
-
-                access:
-                  execute: CURATOR
-
-                locking:
-                  mode: PAGES
-
-                inputs:
-                  images:
-                    level: required
-                  xml:
-                    level: optional
-                    requiredForTargets:
-                      - REGION
-
-                outputs:
-                  xml:
-                    enabled: true
-                  images:
-                    enabled: false
-
-                concurrency:
-                  maxActiveRuns: 1
-                  scope: PROJECT
-                """.formatted(endpointUrl, healthUrl, preflightUrl);
-    }
-
     private String mockIntegrationYaml(String endpointUrl, String healthUrl, String preflightUrl) {
         return """
                 version: 1
@@ -425,61 +355,6 @@ public class DevActionBootstrap implements ApplicationRunner {
                     min: 1
                     max: 30
                     description: Seconds spent simulating model training.
-                """.formatted(endpointUrl, healthUrl, preflightUrl);
-    }
-
-    private String krakenTrainingProcessorYaml(String endpointUrl, String healthUrl, String preflightUrl) {
-        return """
-                version: 1
-                id: kraken-layout-training
-                name: Kraken Layout Training
-                description: Trains a Kraken segmentation model from frozen dataset inputs.
-                kind: TRAINING
-                tags: [layout, training]
-                targets:
-                  - PAGE
-
-                endpoint:
-                  url: %s
-                  healthUrl: %s
-                  preflightUrl: %s
-                  timeoutSeconds: 30
-                  auth:
-                    type: hmac
-                    secretRef: kraken-layout-training-v1
-
-                access:
-                  execute: CURATOR
-
-                locking:
-                  mode: NONE
-
-                inputs:
-                  images:
-                    level: required
-                  xml:
-                    level: required
-
-                training:
-                  splits:
-                    TRAIN: required
-                    VAL: optional
-                    TEST: none
-
-                concurrency:
-                  maxActiveRuns: 1
-                  scope: WORKSPACE
-
-                parameters:
-                  modelName:
-                    type: string
-                    required: true
-                    description: Safe model name.
-                  epochs:
-                    type: integer
-                    default: 50
-                    min: 1
-                    max: 1000
                 """.formatted(endpointUrl, healthUrl, preflightUrl);
     }
 

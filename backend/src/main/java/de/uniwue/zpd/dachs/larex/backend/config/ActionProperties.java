@@ -222,8 +222,6 @@ public class ActionProperties {
         private DevProcessor mockProcessor = mockProcessorDefaults();
         private DevProcessor mockTrainingProcessor = mockTrainingProcessorDefaults();
         private DevProcessor mockIntegrationProcessor = mockIntegrationProcessorDefaults();
-        private DevProcessor krakenProcessor = krakenProcessorDefaults();
-        private DevProcessor krakenTrainingProcessor = krakenTrainingProcessorDefaults();
 
         public DevProcessor getMockProcessor() {
             return mockProcessor;
@@ -253,23 +251,6 @@ public class ActionProperties {
                     ? mockTrainingProcessorDefaults() : mockTrainingProcessor;
         }
 
-        public DevProcessor getKrakenProcessor() {
-            return krakenProcessor;
-        }
-
-        public void setKrakenProcessor(DevProcessor krakenProcessor) {
-            this.krakenProcessor = krakenProcessor == null ? krakenProcessorDefaults() : krakenProcessor;
-        }
-
-        public DevProcessor getKrakenTrainingProcessor() {
-            return krakenTrainingProcessor;
-        }
-
-        public void setKrakenTrainingProcessor(DevProcessor krakenTrainingProcessor) {
-            this.krakenTrainingProcessor = krakenTrainingProcessor == null
-                    ? krakenTrainingProcessorDefaults() : krakenTrainingProcessor;
-        }
-
         private static DevProcessor mockProcessorDefaults() {
             return new DevProcessor(
                     true,
@@ -285,24 +266,6 @@ public class ActionProperties {
                     "http://mock-action-processor:9000/training/dispatch",
                     "http://mock-action-processor:9000/training/health",
                     "http://mock-action-processor:9000/training/preflight"
-            );
-        }
-
-        private static DevProcessor krakenProcessorDefaults() {
-            return new DevProcessor(
-                    false,
-                    "http://action-kraken-segmentation:9000/dispatch",
-                    "http://action-kraken-segmentation:9000/health",
-                    "http://action-kraken-segmentation:9000/preflight"
-            );
-        }
-
-        private static DevProcessor krakenTrainingProcessorDefaults() {
-            return new DevProcessor(
-                    false,
-                    "http://action-kraken-layout-training:9000/dispatch",
-                    "http://action-kraken-layout-training:9000/health",
-                    "http://action-kraken-layout-training:9000/preflight"
             );
         }
     }
