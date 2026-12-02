@@ -2128,7 +2128,13 @@ const pageColumns = [
     header: 'Description',
     cell: ({ row }: { row: { original: Page } }) => {
       const description = getPageDescription(row.original)
-      return description ? h('p', { class: 'text-sm text-muted truncate' }, description) : null
+      return description
+        ? h('p', {
+            'class': 'max-w-md truncate text-sm text-muted',
+            'data-tooltip': description,
+            'data-tooltip-truncated': ''
+          }, description)
+        : null
     }
   },
   {
@@ -3491,6 +3497,8 @@ const toolbarRefresh = useRefreshFeedback(() => refreshPagesData({ manual: true 
       />
     </template>
   </UModal>
+
+  <UiSharedTooltip />
 </template>
 
 <style scoped>
