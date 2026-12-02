@@ -730,7 +730,14 @@ const primaryCreateTool = computed(() => {
   }
 })
 
-const anyCreateToolAvailable = computed(() => CREATE_TOOL_ENTRIES.some(item => canActivateEntry(item.entry)))
+const availableCreateToolEntries = computed(() => {
+  if (!currentCanvasState.value) return []
+  const inFrameView = selectedViewMode.value === VIEW_MODES.FRAME
+  return CREATE_TOOL_ENTRIES.filter(item =>
+    item.entry === activeCreateEntry.value
+    || (isPageFrameType(item.entry) === inFrameView && canActivateEntry(item.entry))
+  )
+})
 
 const createToolMenuIcon = computed(() => {
   const side = modeViewMenuSide.value
@@ -914,15 +921,24 @@ watch(
 )
 
 const showVirtualKeyboardControls = computed(() => !isCompact.value || hasKeyboards.value)
-const showSelectAndMove = computed(() => !isCompact.value || !!currentCanvasState.value)
-const showCreateTools = computed(() => !isCompact.value || (!!currentCanvasState.value && anyCreateToolAvailable.value))
-const showCutTools = computed(() => !isCompact.value || !!currentCanvasState.value)
+const canUseEditTools = computed(() => !!currentCanvasState.value && canEditCurrentCanvas.value)
+const showImageResolutionTool = computed(() => !isCompact.value || !!imageResolutionCanvas.value?.imageSrc)
+const showSelectTool = computed(() => !isCompact.value || !!currentCanvasState.value)
+const showMoveTool = computed(() => !isCompact.value || canUseEditTools.value)
+const showCreateTools = computed(() => !isCompact.value || availableCreateToolEntries.value.length > 0)
+const showCutTools = computed(() => !isCompact.value || canUseEditTools.value)
 const showMergeTool = computed(() => !isCompact.value || (!!currentCanvasState.value && canMerge.value))
-const showActionTool = computed(() => !isCompact.value || !!currentCanvasState.value)
+const showActionTool = computed(() => !isCompact.value || canUseEditTools.value)
+const showLayoutEditTools = computed(() =>
+  showSelectTool.value || showMoveTool.value || showCreateTools.value || showCutTools.value || showMergeTool.value || showActionTool.value
+)
+const showCodecCheck = computed(() => !isCompact.value || hasProjectCodec.value)
+const showDictionaryCheck = computed(() => !isCompact.value || hasProjectDictionary.value)
 const hasUndoRedoRuntime = computed(() => Boolean(currentCanvasState.value || activeCommander.value))
 const showUndoTool = computed(() => !isCompact.value || (hasUndoRedoRuntime.value && canUndo.value))
 const showRedoTool = computed(() => !isCompact.value || (hasUndoRedoRuntime.value && canRedo.value))
 const showHistoryTool = computed(() => !isCompact.value || hasUndoRedoRuntime.value)
+const showUndoGroup = computed(() => showUndoTool.value || showRedoTool.value || showHistoryTool.value)
 
 const vkModeIcon = computed(() => {
   switch (virtualKeyboardMode.value) {
@@ -979,7 +995,7 @@ const vkDropdownItems = computed(() => [
 ])
 
 /** One group per element type; the label explains why a type is unavailable right now. */
-const createToolMenuItems = computed<DropdownMenuItem[][]>(() => CREATE_TOOL_ENTRIES.map((meta) => {
+const createToolMenuItems = computed<DropdownMenuItem[][]>(() => (isCompact.value ? availableCreateToolEntries.value : CREATE_TOOL_ENTRIES).map((meta) => {
   const available = !!currentCanvasState.value && canActivateEntry(meta.entry)
   return [
     {
@@ -1187,7 +1203,7 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
           />
         </UTooltip>
 
-        <UTooltip :delay-duration="0" :text="imageResolutionTooltip">
+        <UTooltip v-if="showImageResolutionTool" :delay-duration="0" :text="imageResolutionTooltip">
           <UButton
             variant="ghost"
             size="sm"
@@ -1333,11 +1349,12 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
           />
 
           <div
+            v-if="showCodecCheck || showDictionaryCheck"
             class="flex items-center gap-1"
             :class="isVertical ? 'flex-col' : 'flex-row'"
             data-tour="text-checks"
           >
-            <UTooltip :delay-duration="0" :text="codecCheckLabel">
+            <UTooltip v-if="showCodecCheck" :delay-duration="0" :text="codecCheckLabel">
               <UButton
                 variant="ghost"
                 size="sm"
@@ -1352,7 +1369,7 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
               />
             </UTooltip>
 
-            <UTooltip :delay-duration="0" :text="dictionaryCheckLabel">
+            <UTooltip v-if="showDictionaryCheck" :delay-duration="0" :text="dictionaryCheckLabel">
               <UButton
                 variant="ghost"
                 size="sm"
@@ -1369,13 +1386,14 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
           </div>
 
           <USeparator
+            v-if="showCodecCheck || showDictionaryCheck"
             :orientation="isVertical ? 'horizontal' : 'vertical'"
             class="h-6 mx-1"
             :ui="toolbarSeparatorUi"
           />
 
           <div
-            v-if="showUndoTool || showRedoTool || showHistoryTool"
+            v-if="showUndoGroup"
             data-tour="undo-redo"
             class="flex items-center gap-1"
             :class="isVertical ? 'flex-col' : 'flex-row'"
@@ -1419,47 +1437,45 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
           </div>
 
           <USeparator
-            v-if="showUndoTool || showRedoTool || showHistoryTool"
+            v-if="showUndoGroup"
             :orientation="isVertical ? 'horizontal' : 'vertical'"
             class="h-6 mx-1"
             :ui="toolbarSeparatorUi"
           />
         </template>
         <template v-else>
-          <template v-if="showSelectAndMove">
-            <UTooltip :delay-duration="0" v-bind="getTooltipProps('selectMode')">
-              <UButton
-                variant="ghost"
-                size="sm"
-                icon="i-lucide-mouse-pointer-2"
-                color="neutral"
-                :active="isSelectMode && !uiStore.actionWandActive"
-                :aria-pressed="isSelectMode && !uiStore.actionWandActive"
-                :aria-label="getTooltipProps('selectMode').text"
-                :class="activeToolClass(isSelectMode && !uiStore.actionWandActive)"
-                :disabled="!currentCanvasState"
-                @click="handleToggleSelectMode"
-              />
-            </UTooltip>
+          <UTooltip v-if="showSelectTool" :delay-duration="0" v-bind="getTooltipProps('selectMode')">
+            <UButton
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-mouse-pointer-2"
+              color="neutral"
+              :active="isSelectMode && !uiStore.actionWandActive"
+              :aria-pressed="isSelectMode && !uiStore.actionWandActive"
+              :aria-label="getTooltipProps('selectMode').text"
+              :class="activeToolClass(isSelectMode && !uiStore.actionWandActive)"
+              :disabled="!currentCanvasState"
+              @click="handleToggleSelectMode"
+            />
+          </UTooltip>
 
-            <UTooltip :delay-duration="0" v-bind="getTooltipProps('moveMode')">
-              <UButton
-                variant="ghost"
-                size="sm"
-                icon="i-lucide-move"
-                color="neutral"
-                :active="isMoveMode"
-                :aria-pressed="isMoveMode"
-                :aria-label="getTooltipProps('moveMode').text"
-                :class="activeToolClass(isMoveMode)"
-                :disabled="!currentCanvasState || !canEditCurrentCanvas"
-                @click="handleToggleMoveMode"
-              />
-            </UTooltip>
-          </template>
+          <UTooltip v-if="showMoveTool" :delay-duration="0" v-bind="getTooltipProps('moveMode')">
+            <UButton
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-move"
+              color="neutral"
+              :active="isMoveMode"
+              :aria-pressed="isMoveMode"
+              :aria-label="getTooltipProps('moveMode').text"
+              :class="activeToolClass(isMoveMode)"
+              :disabled="!currentCanvasState || !canEditCurrentCanvas"
+              @click="handleToggleMoveMode"
+            />
+          </UTooltip>
 
           <USeparator
-            v-if="showSelectAndMove && (showCreateTools || showCutTools || showMergeTool)"
+            v-if="(showSelectTool || showMoveTool) && (showCreateTools || showCutTools || showMergeTool || showActionTool)"
             :orientation="isVertical ? 'horizontal' : 'vertical'"
             class="h-6 mx-1"
             :ui="toolbarSeparatorUi"
@@ -1525,7 +1541,7 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
           </div>
 
           <USeparator
-            v-if="showCreateTools && (showCutTools || showMergeTool)"
+            v-if="showCreateTools && (showCutTools || showMergeTool || showActionTool)"
             :orientation="isVertical ? 'horizontal' : 'vertical'"
             class="h-6 mx-1"
             :ui="toolbarSeparatorUi"
@@ -1643,14 +1659,14 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
           </UTooltip>
 
           <USeparator
-            v-if="showSelectAndMove || showCreateTools || showCutTools || showMergeTool || showActionTool"
+            v-if="showLayoutEditTools"
             :orientation="isVertical ? 'horizontal' : 'vertical'"
             class="h-6 mx-1"
             :ui="toolbarSeparatorUi"
           />
 
           <div
-            v-if="showUndoTool || showRedoTool || showHistoryTool"
+            v-if="showUndoGroup"
             data-tour="undo-redo"
             class="flex items-center gap-1"
             :class="isVertical ? 'flex-col' : 'flex-row'"
@@ -1694,6 +1710,7 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
           </div>
 
           <USeparator
+            v-if="showUndoGroup"
             :orientation="isVertical ? 'horizontal' : 'vertical'"
             class="h-6 mx-1"
             :ui="toolbarSeparatorUi"
