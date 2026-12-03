@@ -37,6 +37,8 @@ import { isPageFrameId } from '@/utils/editor/page-frame'
 import { resolveRegionLabelDisplayName } from '@/utils/editor/page-label-mapping'
 import { findRegionRecursive } from '@/utils/editor/pcgts-editor-primitives'
 import { reconcileShapes } from '@/utils/editor/reconcile-shapes'
+import { DisplayLimitError } from '@/services/editor/raster-memory'
+import type { ButtonProps } from '@nuxt/ui'
 
 const CommentsLabelsOverlay = LazyEditorCommentsLabelsOverlay
 const ElementLabelsOverlay = LazyEditorElementLabelsOverlay
@@ -103,7 +105,35 @@ const isActionResultTransitionVisible = computed(() => (
 ))
 const canDisplayCanvasContent = computed(() => canShowCanvasContent.value || isActionResultTransitionVisible.value)
 const showCanvasReadinessOverlay = computed(() => !canShowCanvasContent.value && !isActionResultTransitionVisible.value)
+const canvasDisplayLimit = shallowRef<DisplayLimitError | null>(null)
+const canvasDisplayLimitCopy = computed(() => {
+  const limit = canvasDisplayLimit.value
+  if (!limit) return null
+  if (limit.limit === 'contexts') {
+    return {
+      icon: 'i-lucide-layers',
+      title: 'Too many pages open',
+      description: `Your browser can draw up to ${limit.capacity} pages at the same time. Close a page tab you don't need, then try again. Your other open pages and their changes are not affected.`
+    }
+  }
+  return {
+    icon: 'i-lucide-memory-stick',
+    title: 'Not enough display memory',
+    description: `Open page images use ${limit.inUse} of the ${limit.capacity} MB the editor may use. Close a page tab you don't need, then try again. Your other open pages and their changes are not affected.`
+  }
+})
+const canvasDisplayLimitActions: ButtonProps[] = [{
+  label: 'Try again',
+  icon: 'i-lucide-refresh-cw',
+  color: 'neutral',
+  variant: 'outline',
+  onClick: (event: MouseEvent) => {
+    event.stopPropagation()
+    retryCanvasImage()
+  }
+}]
 const canvasReadinessLabel = computed(() => {
+  if (canvasDisplayLimitCopy.value) return canvasDisplayLimitCopy.value.title
   if (hasImageLoadError.value) return 'Image could not be loaded'
   if (isLoadingImage.value && linkedImageHost.value) return `Loading linked image from ${linkedImageHost.value}...`
   if (isLoadingImage.value && isLoadingAnnotations.value) return 'Loading image and annotations...'
@@ -298,8 +328,10 @@ async function loadCanvasImage(src: string, refresh = false): Promise<void> {
   const requestId = imageLoadRequestId.value + 1
   imageLoadRequestId.value = requestId
   imageLoadStatus.value = 'loading'
+  canvasDisplayLimit.value = null
 
   try {
+    if (!webglRenderer.gl()) webglRenderer.initGL(triangulatePolygon)
     await webglRenderer.loadAndRender(src, { original: canvasState.value?.originalImage === true, refresh })
     if (imageLoadRequestId.value !== requestId) return
 
@@ -313,6 +345,10 @@ async function loadCanvasImage(src: string, refresh = false): Promise<void> {
 
     imageLoadStatus.value = 'error'
     canvasImageErrorDescription.value = error instanceof Error ? error.message : 'Unable to display image'
+    if (error instanceof DisplayLimitError) {
+      canvasDisplayLimit.value = error
+      return
+    }
     console.error('Failed to load editor canvas image:', error)
   }
 }
@@ -2246,7 +2282,11 @@ watch(
 onMounted(() => {
   editorStore.registerCanvas(props.canvasId)
 
-  webglRenderer.initGL(triangulatePolygon)
+  try {
+    webglRenderer.initGL(triangulatePolygon)
+  } catch (error) {
+    if (!(error instanceof DisplayLimitError)) throw error
+  }
   registerGeometryCacheManager(props.canvasId, {
     invalidate: webglRenderer.invalidateGeometry,
     invalidateMultiple: webglRenderer.invalidateMultipleGeometry,
@@ -2996,7 +3036,18 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
           @wheel.prevent.stop
           @contextmenu.prevent.stop
         >
-          <template v-if="hasImageLoadError">
+          <UEmpty
+            v-if="canvasDisplayLimitCopy"
+            variant="naked"
+            :icon="canvasDisplayLimitCopy.icon"
+            :title="canvasDisplayLimitCopy.title"
+            :description="canvasDisplayLimitCopy.description"
+            :actions="canvasDisplayLimitActions"
+            :ui="{ description: 'text-toned' }"
+            role="alert"
+          />
+
+          <template v-else-if="hasImageLoadError">
             <div class="flex max-w-sm flex-col items-center gap-3 rounded-md border border-error/30 bg-default px-5 py-4 text-center shadow-xl">
               <div class="flex h-10 w-10 items-center justify-center rounded-full bg-error/10 text-error">
                 <Icon name="i-lucide-image-off" class="h-5 w-5" />

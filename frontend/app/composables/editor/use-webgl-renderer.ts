@@ -1,4 +1,4 @@
-import { reserveRasterMemory, releaseRasterMemory } from '@/services/editor/raster-memory'
+import { acquireDisplayContext, DisplayLimitError, releaseDisplayContext, reserveRasterMemory, releaseRasterMemory } from '@/services/editor/raster-memory'
 import { loadEditorImage, type EditorImageOptions } from '@/services/editor/editor-image'
 import { ThickLineRenderer, type LineData } from '@/webgl/editor/thick-line-renderer'
 import { DashedLineRenderer } from '@/webgl/editor/dashed-line-renderer'
@@ -108,6 +108,7 @@ export function useWebglRenderer(canvasRef: Ref<HTMLCanvasElement | null>): UseW
   let imageLoadSequence = 0
   let imageLoadController: AbortController | null = null
   const imageSize = ref<ImageSize>({ width: 1, height: 1 })
+  const displayContextOwner = {}
 
   function getActiveDocument(): DocumentModel | undefined {
     const editorStore = useEditorStore()
@@ -222,6 +223,7 @@ export function useWebglRenderer(canvasRef: Ref<HTMLCanvasElement | null>): UseW
     try {
       const canvas = canvasRef.value
       if (!canvas) throw new Error('Canvas element is not available')
+      acquireDisplayContext(displayContextOwner)
       // Without GPU acceleration every sample is rasterized on the CPU, so
       // multisampling and HiDPI backing stores make each frame far too slow.
       let context = canvas.getContext('webgl2', { stencil: true, alpha: true, failIfMajorPerformanceCaveat: true })
@@ -233,7 +235,10 @@ export function useWebglRenderer(canvasRef: Ref<HTMLCanvasElement | null>): UseW
           log.warn('WebGL is not hardware accelerated in this browser; rendering without antialiasing at reduced resolution.')
         }
       }
-      if (!context) throw new Error('WebGL 2 not supported')
+      if (!context) {
+        releaseDisplayContext(displayContextOwner)
+        throw new Error('WebGL 2 not supported')
+      }
       gl = context
 
       resourcePool = new ResourcePool(gl)
@@ -271,7 +276,7 @@ export function useWebglRenderer(canvasRef: Ref<HTMLCanvasElement | null>): UseW
       readingOrderRenderer.setAnimationCallback(() => {
       })
     } catch (error) {
-      log.error('Failed to initialize WebGL renderer:', error)
+      if (!(error instanceof DisplayLimitError)) log.error('Failed to initialize WebGL renderer:', error)
       throw error
     }
   }
@@ -2133,6 +2138,7 @@ export function useWebglRenderer(canvasRef: Ref<HTMLCanvasElement | null>): UseW
     imageLoadSequence += 1
     imageLoadController?.abort()
     if (gl) releaseRasterMemory(gl)
+    releaseDisplayContext(displayContextOwner)
     stopRenderLoop()
 
     fillRenderer?.cleanup()

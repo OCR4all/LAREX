@@ -15,6 +15,8 @@ vi.mock('@/stores/editor/editor.ui.store', () => ({
 vi.mock('@/stores/editor/editor.store', () => ({ useEditorStore: () => ({}) }))
 vi.mock('@/session/editor/editor-session', () => ({ getEditorSession: vi.fn() }))
 
+const renderers: Array<ReturnType<typeof useWebglRenderer>> = []
+
 function setupImageUpload(width: number, height: number, maxTextureSize = 4096) {
   vi.stubGlobal('onBeforeUnmount', vi.fn())
   const invalidUploads: string[] = []
@@ -70,10 +72,12 @@ function setupImageUpload(width: number, height: number, maxTextureSize = 4096) 
   members.canvas = canvas
   const renderer = useWebglRenderer(ref(canvas))
   renderer.initGL()
+  renderers.push(renderer)
   return { renderer, gl, invalidUploads, uploads, texImage2D, drawImage, createElement, textureCanvas }
 }
 
 afterEach(() => {
+  for (const renderer of renderers.splice(0)) renderer.cleanup()
   editorSettings.defaultVertexSize = undefined
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
