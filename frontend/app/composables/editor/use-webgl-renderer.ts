@@ -310,7 +310,7 @@ export function useWebglRenderer(canvasRef: Ref<HTMLCanvasElement | null>): UseW
         v_uv = a_uv;
       }`
     const imageFsSource = `#version 300 es
-      precision mediump float;
+      precision highp float;
       in vec2 v_uv;
       uniform sampler2D u_tex;
       uniform float u_renderShadow;
@@ -2040,6 +2040,9 @@ export function useWebglRenderer(canvasRef: Ref<HTMLCanvasElement | null>): UseW
         gl.bindTexture(gl.TEXTURE_2D, imageTexture)
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
+        gl.generateMipmap(gl.TEXTURE_2D)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
         if (gl.getError() !== 0) throw new Error('The graphics device could not allocate the image. Close another image view and retry.')
       } catch (error) {
         rollback()
