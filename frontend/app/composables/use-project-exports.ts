@@ -47,7 +47,8 @@ export function useProjectExports(options: ProjectExportsOptions) {
     const payload = {
       pageIds: getExportPageIds(scope),
       targetPageXmlVersion: exportOptions.targetPageXmlVersion,
-      embeddedOutputs: exportOptions.embeddedOutputs
+      embeddedOutputs: exportOptions.embeddedOutputs,
+      includeImages: exportOptions.includeImages
     }
     const fallbackName = buildProjectBasicExportFileName(options.project.value.name)
 

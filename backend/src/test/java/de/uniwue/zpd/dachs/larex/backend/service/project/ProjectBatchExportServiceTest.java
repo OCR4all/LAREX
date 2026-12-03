@@ -180,7 +180,8 @@ class ProjectBatchExportServiceTest {
                 workingRequest.spreadsheetProfiles(),
                 workingRequest.docxOptions(),
                 workingRequest.imageVariantSelection(),
-                true
+                true,
+                null
         );
         assertTrue(archivalRequest.toPackageExportRequest().includeXmlHistoryResolved());
     }

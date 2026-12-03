@@ -166,6 +166,7 @@ export type ExportDialogResult = {
   docxOptions: DocxOptions
   imageVariantSelection?: ImageVariantSelection
   includeXmlHistory: boolean
+  includeImages: boolean
   embeddedOutputs: Array<{
     format: Exclude<ExportFormat, 'PAGE_XML'>
     includePageDelimiters?: boolean

@@ -434,6 +434,85 @@ class ProjectPackageServiceTest {
     }
 
     @Test
+    void exportBasicProject_canLeaveOutImages() throws Exception {
+        ObjectMapper objectMapper = JsonMapper.builder().findAndAddModules().build();
+        ArchiveIoService archiveIoService = new ArchiveIoService(objectMapper);
+        ProjectPackageArchiveService projectPackageArchiveService =
+                new ProjectPackageArchiveService(
+                        archiveIoService,
+                        objectMapper,
+                        new ProjectPackageProperties()
+                );
+        ProjectPackageService service = new ProjectPackageService(
+                projectRepository,
+                projectPackageReleaseRepository,
+                libraryRepository,
+                pageRepository,
+                pageXmlRepository,
+                pageXmlVersionRepository,
+                codecRepository,
+                dictionaryRepository,
+                labelSetRepository,
+                tagSetRepository,
+                normalizationProfileRepository,
+                validationRulesetRepository,
+                virtualKeyboardRepository,
+                workspaceAccessService,
+                archiveIoService,
+                projectPackageArchiveService,
+                toolkitPackageService,
+                hierarchicalFileStorageService,
+                pageOrderService,
+                pageFilterIndexService,
+                storageTrackingService,
+                workspaceQuotaGuardService,
+                new PageXmlConversionService(),
+                pageXmlCanonicalizationService,
+                new PageXmlValidationService(),
+                documentExportService,
+                objectMapper,
+                new ProjectPackageProperties(),
+                null,
+                null,
+                null
+        );
+        ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
+
+        Path xmlPath = tempDir.resolve("uploads/page.xml");
+        Files.createDirectories(xmlPath.getParent());
+        Files.writeString(xmlPath, "<PcGts/>");
+
+        Project project = project();
+        Page page = page(project);
+        project.setPages(new ArrayList<>(List.of(page)));
+
+        when(projectRepository.findWithAssociationsById("project-1")).thenReturn(Optional.of(project));
+        when(pageRepository.findByProjectId("project-1")).thenReturn(List.of(page));
+        when(pageOrderService.projectOrderComparator())
+                .thenReturn(Comparator.comparing(Page::getName, String.CASE_INSENSITIVE_ORDER));
+        when(hierarchicalFileStorageService.resolveUploadPath("uploads/page.xml")).thenReturn(xmlPath);
+
+        ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
+        service.writeBasicProjectExportInternal(
+                "ws-1",
+                "project-1",
+                new ProjectPackageDto.ExportRequest(null, PageXmlConversionService.PRIMARY_PAGE_VERSION, List.of(), false, false),
+                zipOut
+        );
+
+        Set<String> entries = new HashSet<>();
+        try (ZipInputStream zipIn = new ZipInputStream(new java.io.ByteArrayInputStream(zipOut.toByteArray()))) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zipIn.getNextEntry()) != null) {
+                entries.add(entry.getName());
+            }
+        }
+
+        assertTrue(entries.contains("page.xml"));
+        assertFalse(entries.contains("page.png"));
+    }
+
+    @Test
     void previewCacheUsesConfiguredByteAndSessionBudgets() {
         ObjectMapper objectMapper = JsonMapper.builder().findAndAddModules().build();
         ArchiveIoService archiveIoService = new ArchiveIoService(objectMapper);

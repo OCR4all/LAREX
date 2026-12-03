@@ -48,7 +48,8 @@ public class ProjectBatchExportDto {
             List<DocumentExportDto.SpreadsheetProfile> spreadsheetProfiles,
             DocumentExportDto.DocxOptions docxOptions,
             DocumentExportDto.ImageVariantSelection imageVariantSelection,
-            Boolean includeXmlHistory
+            Boolean includeXmlHistory,
+            Boolean includeImages
     ) {
         public ExportRequest(List<String> projectIds,
                              ExportMode mode,
@@ -63,7 +64,7 @@ public class ProjectBatchExportDto {
                              List<DocumentExportDto.SpreadsheetProfile> spreadsheetProfiles,
                              DocumentExportDto.DocxOptions docxOptions) {
             this(projectIds, mode, targetPageXmlVersion, embeddedOutputs, format, includePageDelimiters,
-                    textLevel, textVariantIndex, pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, null, false);
+                    textLevel, textVariantIndex, pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, null, false, null);
         }
 
         public ProjectPackageDto.ExportRequest toPackageExportRequest() {
@@ -71,7 +72,8 @@ public class ProjectBatchExportDto {
                     null,
                     targetPageXmlVersion,
                     embeddedOutputs,
-                    Boolean.TRUE.equals(includeXmlHistory)
+                    Boolean.TRUE.equals(includeXmlHistory),
+                    includeImages
             );
         }
 

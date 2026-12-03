@@ -17,8 +17,16 @@ public class ProjectPackageDto {
             List<String> pageIds,
             String targetPageXmlVersion,
             List<DocumentExportDto.EmbeddedProjectOutputRequest> embeddedOutputs,
-            Boolean includeXmlHistory
+            Boolean includeXmlHistory,
+            Boolean includeImages
     ) {
+        public ExportRequest(List<String> pageIds,
+                             String targetPageXmlVersion,
+                             List<DocumentExportDto.EmbeddedProjectOutputRequest> embeddedOutputs,
+                             Boolean includeXmlHistory) {
+            this(pageIds, targetPageXmlVersion, embeddedOutputs, includeXmlHistory, null);
+        }
+
         public ExportRequest(List<String> pageIds) {
             this(pageIds, null, null, false);
         }
@@ -35,6 +43,10 @@ public class ProjectPackageDto {
 
         public boolean includeXmlHistoryResolved() {
             return Boolean.TRUE.equals(includeXmlHistory);
+        }
+
+        public boolean includeImagesResolved() {
+            return includeImages == null || includeImages;
         }
     }
 

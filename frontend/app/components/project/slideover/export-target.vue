@@ -42,6 +42,7 @@ type ExportDialogResult = {
   docxOptions: DocxOptions
   imageVariantSelection?: ImageVariantSelection
   includeXmlHistory: boolean
+  includeImages: boolean
   embeddedOutputs: EmbeddedOutputRequest[]
   downloadTarget?: PreparedDownloadTarget
 }
@@ -59,11 +60,16 @@ const versionOptions = [
 const altoExportHelp = 'ALTO holds less than PAGE XML. Regions, lines, words and their text are kept, but relations, table rows and columns, and other PAGE-only details are not.'
 const fineReaderExportHelp = 'FineReader XML holds less than PAGE XML. Regions become blocks and lines keep their text with a box per character, but polygons, relations, table rows and columns, and other PAGE-only details are not kept.'
 const hocrExportHelp = 'hOCR holds less than PAGE XML. Text regions, lines, words, baselines and word confidences are kept, other regions only as boxes, and relations, table rows and columns, and other PAGE-only details are not.'
-const ocrFormatHelp: Partial<Record<ExportFormat, string>> = {
-  ALTO_XML: altoExportHelp,
-  FINE_READER_XML: fineReaderExportHelp,
-  HOCR: hocrExportHelp
+const ocrFormatHelp: Partial<Record<ExportFormat, { label: string, text: string }>> = {
+  ALTO_XML: { label: 'ALTO XML', text: altoExportHelp },
+  FINE_READER_XML: { label: 'FineReader XML', text: fineReaderExportHelp },
+  HOCR: { label: 'hOCR', text: hocrExportHelp }
 }
+const embeddedOcrFormatOptions: Array<{ label: string, value: 'ALTO_XML' | 'FINE_READER_XML' | 'HOCR' }> = [
+  { label: 'ALTO XML (.alto.zip)', value: 'ALTO_XML' },
+  { label: 'FineReader XML (.finereader.zip)', value: 'FINE_READER_XML' },
+  { label: 'hOCR (.hocr.zip)', value: 'HOCR' }
+]
 
 const pageFormatOptions: Array<{ label: string, value: ExportFormat }> = [
   { label: 'PAGE XML', value: 'PAGE_XML' },
@@ -132,6 +138,7 @@ const props = withDefaults(defineProps<{
   initialEmbeddedTxtTextLevel?: TextLevel
   initialEmbeddedTxtTextVariantIndex?: number
   initialIncludeXmlHistory?: boolean
+  initialIncludeImages?: boolean
   suggestedBaseName?: string
   suggestedFileName?: string
   prepareDownload?: (suggestedName: string) => Promise<PreparedDownloadTarget | null>
@@ -161,6 +168,7 @@ const props = withDefaults(defineProps<{
   initialEmbeddedTxtTextLevel: 'PAGE',
   initialEmbeddedTxtTextVariantIndex: 0,
   initialIncludeXmlHistory: false,
+  initialIncludeImages: true,
   suggestedBaseName: 'export',
   suggestedFileName: undefined,
   imageVariantPages: () => [],
@@ -181,6 +189,8 @@ const selectedFormat = ref<ExportFormat | undefined>(
 )
 const targetVersion = ref(props.initialTargetVersion)
 const includeXmlHistory = ref(Boolean(props.initialIncludeXmlHistory))
+const includeImages = ref(props.initialIncludeImages)
+const selectedFormatHelp = computed(() => selectedFormat.value ? ocrFormatHelp[selectedFormat.value] : undefined)
 const includePageDelimiters = ref(Boolean(props.initialIncludePageDelimiters))
 const textLevel = ref<TextLevel>(props.initialTextLevel)
 const textVariantIndex = ref<number>(props.initialTextVariantIndex)
@@ -366,6 +376,7 @@ async function closeWithResult() {
     docxOptions: { ...docxOptions },
     imageVariantSelection: selectedFormat.value === 'PDF' ? imageVariantSelection.value : undefined,
     includeXmlHistory: props.mode === 'package' && includeXmlHistory.value,
+    includeImages: props.mode !== 'basic' || includeImages.value,
     embeddedOutputs,
     downloadTarget: resolvedDownloadTarget
   })
@@ -395,8 +406,13 @@ async function closeWithResult() {
           v-if="!isArchiveMode"
           label="Output format"
           name="format"
-          :help="selectedFormat ? ocrFormatHelp[selectedFormat] : undefined"
         >
+          <template v-if="selectedFormatHelp" #hint>
+            <ProjectExportFormatInfo
+              :label="selectedFormatHelp.label"
+              :text="selectedFormatHelp.text"
+            />
+          </template>
           <USelect
             v-model="selectedFormat"
             :items="formatOptions"
@@ -425,6 +441,14 @@ async function closeWithResult() {
           icon="i-lucide-triangle-alert"
           title="Legacy export can lose data"
           description="Older PAGE XML schemas do not support all PAGE 2024 features."
+        />
+
+        <UCheckbox
+          v-if="props.mode === 'basic'"
+          :model-value="includeImages"
+          label="Include images"
+          description="Turn this off to export only the PAGE XML files."
+          @update:model-value="includeImages = ($event === true)"
         />
 
         <UCheckbox
@@ -587,29 +611,26 @@ async function closeWithResult() {
             <p class="text-xs text-muted mt-1">
               {{ props.mode === 'package'
                 ? 'Readable page folders and strict JSON descriptors are included automatically. Optional outputs are added to exports/.'
-                : 'Images and XML files are included automatically. Optional outputs are added to the same flat zip.' }}
+                : 'Optional outputs are added to the same flat zip.' }}
             </p>
           </div>
 
           <div class="space-y-2">
-            <UCheckbox
-              :model-value="embeddedSelection.ALTO_XML"
-              label="ALTO XML (.alto.zip)"
-              :description="altoExportHelp"
-              @update:model-value="embeddedSelection.ALTO_XML = ($event === true)"
-            />
-            <UCheckbox
-              :model-value="embeddedSelection.FINE_READER_XML"
-              label="FineReader XML (.finereader.zip)"
-              :description="fineReaderExportHelp"
-              @update:model-value="embeddedSelection.FINE_READER_XML = ($event === true)"
-            />
-            <UCheckbox
-              :model-value="embeddedSelection.HOCR"
-              label="hOCR (.hocr.zip)"
-              :description="hocrExportHelp"
-              @update:model-value="embeddedSelection.HOCR = ($event === true)"
-            />
+            <div
+              v-for="option in embeddedOcrFormatOptions"
+              :key="option.value"
+              class="flex items-center justify-between gap-2"
+            >
+              <UCheckbox
+                :model-value="embeddedSelection[option.value]"
+                :label="option.label"
+                @update:model-value="embeddedSelection[option.value] = ($event === true)"
+              />
+              <ProjectExportFormatInfo
+                :label="ocrFormatHelp[option.value]!.label"
+                :text="ocrFormatHelp[option.value]!.text"
+              />
+            </div>
             <UCheckbox
               :model-value="embeddedSelection.TXT"
               label="Text (.txt)"

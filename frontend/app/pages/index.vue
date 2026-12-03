@@ -913,7 +913,8 @@ async function exportSelectedProjects(mode: BatchExportMode) {
                 pageIds: null,
                 targetPageXmlVersion: exportOptions.targetPageXmlVersion,
                 embeddedOutputs: exportOptions.embeddedOutputs,
-                ...(mode === 'package' ? { includeXmlHistory: exportOptions.includeXmlHistory } : {})
+                ...(mode === 'package' ? { includeXmlHistory: exportOptions.includeXmlHistory } : {}),
+                ...(mode === 'basic' ? { includeImages: exportOptions.includeImages } : {})
               }
           const fallbackName = mode === 'basic'
             ? buildProjectBasicExportFileName(singleProject.name)
@@ -947,7 +948,8 @@ async function exportSelectedProjects(mode: BatchExportMode) {
             spreadsheetProfiles: exportOptions.spreadsheetProfiles,
             docxOptions: exportOptions.docxOptions,
             imageVariantSelection: exportOptions.imageVariantSelection,
-            includeXmlHistory: exportOptions.includeXmlHistory
+            includeXmlHistory: exportOptions.includeXmlHistory,
+            includeImages: exportOptions.includeImages
           })
         })
         if (!response.ok) throw new Error(`Could not queue batch export (${response.status})`)

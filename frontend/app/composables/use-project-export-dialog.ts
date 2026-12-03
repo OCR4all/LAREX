@@ -36,7 +36,7 @@ export function useProjectExportDialog(exportTargetSlideover: ExportTargetSlideo
         : mode === 'project'
           ? 'Choose the converted output format and options.'
           : mode === 'basic'
-            ? 'Create a flat zip with image variants and XML files using original filenames.'
+            ? 'Create a flat zip with XML files and, optionally, image variants using original filenames.'
             : 'Create a structured package for transfer to another LAREX instance without data loss.',
       initialTargetVersion: PAGE_XML_PRIMARY_VERSION,
       confirmLabel: mode === 'package' ? 'Export LAREX Package' : 'Export'

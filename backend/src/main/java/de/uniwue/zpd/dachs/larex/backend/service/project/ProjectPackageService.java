@@ -349,7 +349,9 @@ public class ProjectPackageService {
                     zipOut,
                     pages,
                     targetPageXmlVersion,
-                    embeddedOutputs
+                    request == null || request.includeImagesResolved(),
+                    embeddedOutputs,
+                    ""
             ));
         } finally {
             cleanupEmbeddedOutputs(embeddedOutputs);
@@ -377,7 +379,14 @@ public class ProjectPackageService {
                         : documentExportService.exportEmbeddedProjectOutputs(project, pages, embeddedOutputRequests);
 
         try {
-            writeBasicProjectExportEntries(zipOut, pages, targetPageXmlVersion, embeddedOutputs, entryPrefix);
+            writeBasicProjectExportEntries(
+                    zipOut,
+                    pages,
+                    targetPageXmlVersion,
+                    request == null || request.includeImagesResolved(),
+                    embeddedOutputs,
+                    entryPrefix
+            );
         } finally {
             cleanupEmbeddedOutputs(embeddedOutputs);
         }
@@ -1818,13 +1827,7 @@ public class ProjectPackageService {
     private void writeBasicProjectExportEntries(java.util.zip.ZipOutputStream zipOut,
                                                 List<Page> pages,
                                                 String targetPageXmlVersion,
-                                                List<DocumentExportService.EmbeddedProjectOutput> embeddedOutputs) throws IOException {
-        writeBasicProjectExportEntries(zipOut, pages, targetPageXmlVersion, embeddedOutputs, "");
-    }
-
-    private void writeBasicProjectExportEntries(java.util.zip.ZipOutputStream zipOut,
-                                                List<Page> pages,
-                                                String targetPageXmlVersion,
+                                                boolean includeImages,
                                                 List<DocumentExportService.EmbeddedProjectOutput> embeddedOutputs,
                                                 String entryPrefix) throws IOException {
         Map<String, Integer> usedEntryPaths = new HashMap<>();
@@ -1832,7 +1835,7 @@ public class ProjectPackageService {
         List<String> exportWarnings = new ArrayList<>();
 
         for (Page page : pages) {
-            List<PageImage> images = new ArrayList<>(page.getImages() == null ? Set.<PageImage>of() : page.getImages());
+            List<PageImage> images = new ArrayList<>(!includeImages || page.getImages() == null ? Set.<PageImage>of() : page.getImages());
             images.sort(Comparator.comparing((PageImage image) -> image.getVariant() == null ? "" : image.getVariant(), String.CASE_INSENSITIVE_ORDER)
                     .thenComparing(PageImage::getId));
             for (PageImage image : images) {

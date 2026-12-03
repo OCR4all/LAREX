@@ -111,6 +111,11 @@ export default defineAppConfig({
         content: 'z-[90]'
       }
     },
+    popover: {
+      slots: {
+        content: 'z-[90]'
+      }
+    },
     table: {
       slots: {
         td: 'text-default [&_.text-dimmed]:text-default [&_.text-muted]:text-default [&_.text-toned]:text-default',
