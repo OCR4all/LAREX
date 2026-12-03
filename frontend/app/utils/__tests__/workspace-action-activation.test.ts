@@ -21,6 +21,13 @@ describe('workspace Action table', () => {
     expect(rows[0]).toMatchObject({ scope: 'PROJECTS', projectIds: ['a', 'b'], enabled: true })
   })
 
+  it('orders rows by Action name regardless of assignment order', () => {
+    const named = (id: string, name: string, enabled: boolean): ActionAssignmentResponse =>
+      ({ ...assignment(null, enabled), id, processor: { ...processor, id, name } })
+    const rows = groupWorkspaceActions([named('b', 'Binarize', true), named('a', 'Align', false), named('c', 'Crop', true)])
+    expect(rows.map(row => row.id)).toEqual(['a', 'b', 'c'])
+  })
+
   it('gives an enabled workspace assignment precedence over legacy project assignments', () => {
     expect(groupWorkspaceActions([assignment('a'), assignment(null)])[0])
       .toMatchObject({ scope: 'WORKSPACE', projectIds: [], enabled: true })

@@ -30,7 +30,7 @@ export function groupWorkspaceActions(assignments: ActionAssignmentResponse[]): 
       projectIds: workspaceWide ? [] : [...new Set(relevant.flatMap(assignment => assignment.projectId ? [assignment.projectId] : []))],
       executeRoleOverride: group.find(assignment => assignment.executeRoleOverride)?.executeRoleOverride ?? null
     }
-  })
+  }).sort((a, b) => a.processor.name.localeCompare(b.processor.name) || a.id.localeCompare(b.id))
 }
 
 export function filterWorkspaceActions(rows: WorkspaceActionRow[], search: string, projectId: string) {
