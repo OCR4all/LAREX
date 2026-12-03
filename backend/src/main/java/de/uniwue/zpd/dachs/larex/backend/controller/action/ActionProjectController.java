@@ -59,6 +59,14 @@ public class ActionProjectController {
         return ResponseEntity.ok(actionRunService.updateActivation(workspaceId, processorDefinitionId, request, userId));
     }
 
+    @PutMapping("/processors/activations")
+    public ResponseEntity<List<ActionDto.AssignmentResponse>> updateActivations(
+            @PathVariable String workspaceId,
+            @Valid @RequestBody ActionDto.BatchActivationRequest request,
+            @AuthenticationPrincipal(expression = "subject") String userId) {
+        return ResponseEntity.ok(actionRunService.updateActivations(workspaceId, request, userId));
+    }
+
     @PutMapping("/processors/{processorDefinitionId}/execute-role")
     public ResponseEntity<List<ActionDto.AssignmentResponse>> updateExecuteRole(
             @PathVariable String workspaceId,

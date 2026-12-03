@@ -2873,6 +2873,35 @@ class ActionRunServiceTest {
     }
 
     @Test
+    void batchActivationEnablesEachUniqueActionForTheWorkspace() {
+        ActionProcessorDefinition first = activationDefinition("batch-a");
+        ActionProcessorDefinition second = activationDefinition("batch-b");
+        when(assignmentRepository.findByWorkspaceIdOrderByCreatedAsc(WORKSPACE_ID)).thenReturn(List.of());
+        when(assignmentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        var result = service.updateActivations(WORKSPACE_ID, new ActionDto.BatchActivationRequest(
+                List.of(second.getId(), first.getId(), second.getId()),
+                new ActionDto.ActivationRequest(ActionDto.ActivationScope.WORKSPACE, List.of(), true)), OWNER_ID);
+        assertThat(result).hasSize(2);
+        assertThat(result).allMatch(a -> a.projectId() == null && a.enabled());
+        verify(assignmentRepository, times(2)).save(any());
+    }
+
+    @Test
+    void batchActivationRejectsEmptySelectionAndUnavailableActions() {
+        ActionProcessorDefinition available = activationDefinition("batch-ok");
+        ActionProcessorDefinition unavailable = activationDefinition("batch-unavailable");
+        unavailable.setGlobalAvailable(false);
+        when(assignmentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        var workspaceScope = new ActionDto.ActivationRequest(ActionDto.ActivationScope.WORKSPACE, List.of(), true);
+        assertThatThrownBy(() -> service.updateActivations(WORKSPACE_ID,
+                new ActionDto.BatchActivationRequest(List.of(), workspaceScope), OWNER_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.updateActivations(WORKSPACE_ID,
+                new ActionDto.BatchActivationRequest(List.of(available.getId(), unavailable.getId()), workspaceScope), OWNER_ID))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
     void activationValidatesCompleteScopeBeforeMutating() {
         ActionProcessorDefinition definition = activationDefinition("invalid-project");
         when(projectRepository.findByIdAndLibraryWorkspaceId("outside", WORKSPACE_ID)).thenReturn(Optional.empty());

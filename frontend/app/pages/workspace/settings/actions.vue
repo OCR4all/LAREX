@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
-import type { ActionActivationRequest, ActionAssignmentResponse, ActionDefinitionResponse, ActionExecuteRole, ActionExecuteRoleRequest } from '~/types/action'
+import type { ActionActivationRequest, ActionAssignmentResponse, ActionBatchActivationRequest, ActionDefinitionResponse, ActionExecuteRole, ActionExecuteRoleRequest } from '~/types/action'
 import type { WorkspaceActionRow } from '~/utils/workspace-action-activation'
 
 interface WorkspaceActionSettings {
@@ -168,23 +168,22 @@ async function addActions() {
   const version = generation
   adding.value = true
   addError.value = ''
-  const succeeded: string[] = []
+  const ids = [...selectedIds.value]
   try {
-    // Each Action saves atomically; retain failed selections if a later addition fails.
-    for (const id of [...selectedIds.value]) {
-      if (version !== generation) return
-      const result = await $fetch<ActionAssignmentResponse[]>(`/api/workspaces/${workspaceId}/actions/processors/${id}/activation`, {
-        method: 'PUT', body: { scope: 'WORKSPACE', projectIds: [], enabled: true } satisfies ActionActivationRequest
-      })
-      if (version !== generation) return
-      assignments.value = [...assignments.value.filter(assignment => assignment.processor.id !== id), ...result]
-      succeeded.push(id)
-      selectedIds.value = selectedIds.value.filter(value => value !== id)
-    }
+    const result = await $fetch<ActionAssignmentResponse[]>(`/api/workspaces/${workspaceId}/actions/processors/activations`, {
+      method: 'PUT',
+      body: {
+        processorDefinitionIds: ids,
+        activation: { scope: 'WORKSPACE', projectIds: [], enabled: true }
+      } satisfies ActionBatchActivationRequest
+    })
+    if (version !== generation) return
+    assignments.value = [...assignments.value.filter(assignment => !ids.includes(assignment.processor.id)), ...result]
+    selectedIds.value = []
     addOpen.value = false
-    toast.add({ title: succeeded.length === 1 ? 'Action added' : 'Actions added', color: 'success' })
+    toast.add({ title: ids.length === 1 ? 'Action added' : 'Actions added', color: 'success' })
   } catch (error) {
-    if (version === generation) addError.value = `${succeeded.length ? `${succeeded.length} Action(s) added. ` : ''}${message(error)}`
+    if (version === generation) addError.value = message(error)
   } finally {
     if (version === generation) adding.value = false
   }
@@ -551,7 +550,7 @@ async function saveEdit() {
           />
           <UAlert
             v-if="addError"
-            title="Could not add all Actions"
+            title="Could not add Actions"
             :description="addError"
             color="error"
           />

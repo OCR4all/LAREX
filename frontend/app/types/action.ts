@@ -158,6 +158,11 @@ export interface ActionActivationRequest {
   enabled: boolean
 }
 
+export interface ActionBatchActivationRequest {
+  processorDefinitionIds: string[]
+  activation: ActionActivationRequest
+}
+
 export interface ActionExecuteRoleRequest {
   executeRole: ActionExecuteRole | null
 }

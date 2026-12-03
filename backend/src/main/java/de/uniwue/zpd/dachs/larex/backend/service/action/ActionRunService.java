@@ -371,6 +371,22 @@ public class ActionRunService {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    public List<ActionDto.AssignmentResponse> updateActivations(String workspaceId,
+                                                                ActionDto.BatchActivationRequest request, String userId) {
+        if (request.processorDefinitionIds() == null || request.processorDefinitionIds().isEmpty()) {
+            throw new IllegalArgumentException("Select at least one Action");
+        }
+        if (request.processorDefinitionIds().stream().anyMatch(id -> id == null || id.isBlank())) {
+            throw new IllegalArgumentException("Action IDs must not be blank");
+        }
+        List<ActionDto.AssignmentResponse> result = new ArrayList<>();
+        for (String definitionId : request.processorDefinitionIds().stream().distinct().sorted().toList()) {
+            result.addAll(updateActivation(workspaceId, definitionId, request.activation(), userId));
+        }
+        return result;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public List<ActionDto.AssignmentResponse> updateExecuteRole(String workspaceId, String definitionId,
                                                                 ActionDto.ExecuteRoleRequest request, String userId) {
         workspaceAccessService.requireManageProjectsAccess(workspaceId, userId);

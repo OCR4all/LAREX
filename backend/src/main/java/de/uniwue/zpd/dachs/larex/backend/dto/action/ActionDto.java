@@ -10,7 +10,9 @@ import de.uniwue.zpd.dachs.larex.backend.entity.ActionRun.Kind;
 import de.uniwue.zpd.dachs.larex.backend.entity.DatasetItem;
 import de.uniwue.zpd.dachs.larex.backend.entity.ImageType;
 import de.uniwue.zpd.dachs.larex.backend.entity.Page;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDateTime;
@@ -230,6 +232,11 @@ public class ActionDto {
             @NotNull ActivationScope scope,
             @NotNull List<@NotBlank String> projectIds,
             @NotNull Boolean enabled
+    ) {}
+
+    public record BatchActivationRequest(
+            @NotEmpty List<@NotBlank String> processorDefinitionIds,
+            @NotNull @Valid ActivationRequest activation
     ) {}
 
     public record AssignmentResponse(
