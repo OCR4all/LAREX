@@ -66,23 +66,12 @@ export function useProjectPagesTable(options: ProjectPagesTableOptions) {
     options.canDeletePages.value && !options.project.value?.locked
   )
 
-  function togglePageSelection(pageId: string) {
-    const newSet = new Set(selectedPageIds.value)
-    if (newSet.has(pageId)) {
-      newSet.delete(pageId)
-    } else {
-      newSet.add(pageId)
-    }
-    selectedPageIds.value = newSet
-  }
-
-  function toggleAllPages() {
-    if (selectedPageIds.value.size === filteredPages.value.length) {
-      selectedPageIds.value = new Set()
-    } else {
-      selectedPageIds.value = new Set(filteredPages.value.map(page => page.id))
-    }
-  }
+  const pageSelection = useTableSelection({
+    rows: filteredPages,
+    selected: selectedPageIds,
+    getId: page => page.id,
+    getLabel: page => page.name
+  })
 
   function clearSelection() {
     selectedPageIds.value = new Set()
@@ -279,8 +268,7 @@ export function useProjectPagesTable(options: ProjectPagesTableOptions) {
     selectedPageIds,
     hasSelection,
     canBulkDeletePages,
-    togglePageSelection,
-    toggleAllPages,
+    pageSelection,
     clearSelection,
     page,
     itemsPerPage,

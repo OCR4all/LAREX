@@ -216,8 +216,7 @@ const {
   selectedPageIds,
   hasSelection,
   canBulkDeletePages,
-  togglePageSelection,
-  toggleAllPages,
+  pageSelection,
   clearSelection,
   page,
   itemsPerPage,
@@ -2061,22 +2060,7 @@ function renderPageTasksIndicator(page: Page, variant: 'icon' | 'badge' = 'icon'
 const pageCells = usePageTableCells(sort)
 
 const pageColumns = [
-  {
-    id: 'select',
-    header: () => h('input', {
-      type: 'checkbox',
-      checked: selectedPageIds.value.size === filteredPages.value.length && filteredPages.value.length > 0,
-      indeterminate: selectedPageIds.value.size > 0 && selectedPageIds.value.size < filteredPages.value.length,
-      onChange: toggleAllPages,
-      class: 'rounded-sm border-neutral-300 text-primary-600 focus:ring-primary-500'
-    }),
-    cell: ({ row }: { row: { original: Page } }) => h('input', {
-      type: 'checkbox',
-      checked: selectedPageIds.value.has(row.original.id),
-      onChange: () => togglePageSelection(row.original.id),
-      class: 'rounded-sm border-neutral-300 text-primary-600 focus:ring-primary-500'
-    })
-  },
+  pageSelection.column,
   {
     accessorKey: 'projectOrderPosition',
     header: () => isPageOrderingMode.value
