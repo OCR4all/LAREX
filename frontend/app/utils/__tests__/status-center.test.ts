@@ -3,7 +3,7 @@ import type { ActiveUpload } from '@/stores/upload.store'
 import type { TrackedWorkflowRun, TrackedActionRun } from '@/stores/action-runs.store'
 import type { BackgroundJob } from '@/stores/background-jobs.store'
 import type { IiifImportJob } from '@/types/iiif-import'
-import { buildStatusJobs, getJobCreatorId, getJobWorkspaceId, isOwnStatusJob, shouldAutoOpenStatusPopover } from '../status-center'
+import { buildStatusJobs, formatJobProjects, getJobCreatorId, getJobProjects, getJobWorkspaceId, isOwnStatusJob, shouldAutoOpenStatusPopover } from '../status-center'
 
 function createUpload(overrides: Partial<ActiveUpload> = {}): ActiveUpload {
   return {
@@ -126,6 +126,23 @@ describe('status-center utils', () => {
     })
   })
 
+  it('lists the projects an action or import works on', () => {
+    const jobs = buildStatusJobs([createUpload()], [createRun()], [createBackgroundJob()], [createIiifImport()])
+
+    expect(Object.fromEntries(jobs.map(job => [job.kind, getJobProjects(job)]))).toEqual({
+      upload: [],
+      action: [{ id: 'project-1', name: 'Action Project' }],
+      background: [],
+      iiif: [{ id: 'project-1', name: 'IIIF Project' }]
+    })
+  })
+
+  it('formats one project by name and several by count', () => {
+    expect(formatJobProjects([])).toBeNull()
+    expect(formatJobProjects([{ id: 'a', name: 'Alpha' }])).toBe('Alpha')
+    expect(formatJobProjects([{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }])).toBe('2 projects')
+  })
+
   it('combines uploads and action runs into jobs', () => {
     const jobs = buildStatusJobs([createUpload()], [createRun()])
 
@@ -214,7 +231,7 @@ describe('status-center utils', () => {
     expect(jobs).toHaveLength(1)
     expect(jobs[0]?.kind).toBe('iiif')
     expect(jobs[0]?.title).toBe('IIIF import')
-    expect(jobs[0]?.subtitle).toBe('IIIF Project · 12 canvases')
+    expect(jobs[0]?.subtitle).toBe('12 canvases')
     expect(jobs[0]?.statusLabel).toBe('Queued')
     expect(jobs[0]?.progress).toBeNull()
     expect(jobs[0]?.color).toBe('warning')

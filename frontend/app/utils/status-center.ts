@@ -235,6 +235,26 @@ export function getJobWorkspaceId(job: StatusJob): string | null {
   return job.iiifJob.workspaceId
 }
 
+export interface StatusJobProject {
+  id: string
+  name: string
+}
+
+export function getJobProjects(job: StatusJob): StatusJobProject[] {
+  if (job.kind === 'action') {
+    return job.run.projectId ? [{ id: job.run.projectId, name: job.run.projectLabel || job.run.projectName }] : []
+  }
+  if (job.kind === 'workflow') return [{ id: job.workflow.projectId, name: job.workflow.projectName }]
+  if (job.kind === 'iiif') return [{ id: job.iiifJob.projectId, name: job.iiifJob.projectName }]
+  return []
+}
+
+export function formatJobProjects(projects: StatusJobProject[]): string | null {
+  if (projects.length === 0) return null
+  if (projects.length === 1) return projects[0]!.name
+  return `${projects.length} projects`
+}
+
 export function getJobCreatorId(job: StatusJob): string | null {
   if (job.kind === 'background') return null
   if (job.kind === 'upload') return job.upload.createdByUserId ?? null
@@ -289,7 +309,7 @@ export function buildStatusJobs(
     title: run.processorName,
     subtitle: run.datasetId
       ? `${run.datasetLabel || run.projectName} · ${run.inputCount || 0} input${run.inputCount === 1 ? '' : 's'}`
-      : `${run.projectName} · ${run.pageIds.length} page${run.pageIds.length === 1 ? '' : 's'}`,
+      : `${run.pageIds.length} page${run.pageIds.length === 1 ? '' : 's'}`,
     status: run.status,
     statusLabel: actionStatusLabels[run.status] || run.status,
     progress: run.progressPercent,
@@ -321,7 +341,7 @@ export function buildStatusJobs(
     const progress = workflow.steps.length ? Math.round((completed * 100 + currentProgress) / workflow.steps.length) : 0
     return {
       kind: 'workflow', id: workflow.id, title: workflow.workflowName,
-      subtitle: `${workflow.projectName} · ${workflow.pageIds.length} page${workflow.pageIds.length === 1 ? '' : 's'}`,
+      subtitle: `${workflow.pageIds.length} page${workflow.pageIds.length === 1 ? '' : 's'}`,
       status: workflow.status, statusLabel: actionStatusLabels[workflow.status] || workflow.status,
       progress, progressLabel: `${completed} / ${steps.length} steps · ${progress}%`,
       color: getActionStatusColor(workflow.status), icon: 'i-lucide-workflow', active, terminal: !active, workflow, steps
@@ -348,7 +368,7 @@ export function buildStatusJobs(
     kind: 'iiif',
     id: job.id,
     title: 'IIIF import',
-    subtitle: `${job.projectName} · ${job.totalCanvases} canvas${job.totalCanvases === 1 ? '' : 'es'}`,
+    subtitle: `${job.totalCanvases} canvas${job.totalCanvases === 1 ? '' : 'es'}`,
     status: job.status,
     statusLabel: job.status === 'PENDING' ? 'Queued' : job.status === 'IMPORTING' ? 'Importing' : job.status.charAt(0) + job.status.slice(1).toLowerCase(),
     progress: job.status === 'PENDING' ? null : job.progressPercent,

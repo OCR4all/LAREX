@@ -114,7 +114,15 @@ function jobContext(job: StatusJob): string {
   const workspaceLabel = workspace
     ? getWorkspaceDisplayName({ name: workspace.name, isPersonal: workspace.isPersonal, ownerUsername: workspace.ownerUsername })
     : workspaceId ? 'Workspace unavailable' : 'Local job'
-  return `${creator} · ${workspaceLabel}`
+  const projectLabel = formatJobProjects(getJobProjects(job))
+  return projectLabel ? `${creator} · ${workspaceLabel} · ${projectLabel}` : `${creator} · ${workspaceLabel}`
+}
+
+function jobContextTitle(job: StatusJob): string {
+  const projects = getJobProjects(job)
+  return projects.length > 1
+    ? `${jobContext(job)}\n${projects.map(project => project.name).join('\n')}`
+    : jobContext(job)
 }
 
 function openJobLogs(job: Extract<StatusJob, { kind: 'action' }>) {
@@ -530,7 +538,7 @@ function iiifJobDetail(job: Extract<StatusJob, { kind: 'iiif' }>) {
                   <p v-else class="truncate text-sm font-medium">
                     {{ job.title }}
                   </p>
-                  <p class="mt-0.5 truncate text-xs text-muted" :title="jobContext(job)">
+                  <p class="mt-0.5 truncate text-xs text-muted" :title="jobContextTitle(job)">
                     {{ jobContext(job) }}
                   </p>
                 </div>
