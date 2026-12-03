@@ -2423,7 +2423,7 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
             <Icon name="i-lucide-loader-2" class="h-3.5 w-3.5 animate-spin" />
             <span class="font-medium">Action running</span>
           </div>
-          <span class="editor-status-message font-medium">{{ pageLockActionName }}</span>
+          <span class="editor-status-message font-medium" :title="pageLockActionName">{{ pageLockActionName }}</span>
         </div>
       </Transition>
 
@@ -2459,7 +2459,7 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
           <Icon name="i-lucide-lock" class="size-3.5 shrink-0" />
           <span>Read-only</span>
         </div>
-        <span class="editor-status-message">{{ pageLockDescription }}</span>
+        <span class="editor-status-message" :title="pageLockDescription">{{ pageLockDescription }}</span>
       </div>
 
       <div
@@ -3507,7 +3507,7 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
   --pill-radius: calc(var(--pill-control-radius) + var(--pill-padding) + var(--pill-border));
 
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   gap: var(--pill-gap);
@@ -3557,21 +3557,21 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
 }
 
 .editor-status-message {
-  flex: 1 1 8rem;
+  flex: 0 1 auto;
   min-width: 0;
   padding-inline: var(--pill-padding);
+  overflow: hidden;
   color: var(--ui-text-muted);
   font-size: 12px;
   line-height: 16px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .editor-status-actions {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-shrink: 0;
   gap: var(--pill-gap);
-  max-width: 100%;
 }
 
 .editor-read-only-tabs {
