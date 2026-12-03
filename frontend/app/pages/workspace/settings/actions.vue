@@ -82,7 +82,7 @@ const columns: TableColumn<WorkspaceActionRow>[] = [
   { id: 'controls', header: '' }
 ]
 const addColumns: TableColumn<ActionDefinitionResponse>[] = [
-  { id: 'select', header: 'Select' },
+  { id: 'select', header: '' },
   { id: 'action', header: 'Action' },
   { id: 'kind', header: 'Kind' },
   { id: 'availability', header: 'Availability' }
@@ -147,6 +147,19 @@ function openAdd() {
 
 function selectAction(id: string, checked: boolean) {
   selectedIds.value = checked ? [...new Set([...selectedIds.value, id])] : selectedIds.value.filter(value => value !== id)
+}
+
+const selectAllState = computed<boolean | 'indeterminate'>(() => {
+  const selectedCount = filteredAvailable.value.filter(action => selectedIds.value.includes(action.id)).length
+  if (selectedCount === 0) return false
+  return selectedCount === filteredAvailable.value.length ? true : 'indeterminate'
+})
+
+function selectAllVisible(checked: boolean) {
+  const visibleIds = filteredAvailable.value.map(action => action.id)
+  selectedIds.value = checked
+    ? [...new Set([...selectedIds.value, ...visibleIds])]
+    : selectedIds.value.filter(id => !visibleIds.includes(id))
 }
 
 async function addActions() {
@@ -555,6 +568,14 @@ async function saveEdit() {
             :columns="addColumns"
             :ui="{ base: 'table-auto border-separate border-spacing-0', thead: '[&>tr]:bg-default [&>tr]:after:content-none', td: 'align-top border-b border-default' }"
           >
+            <template #select-header>
+              <UCheckbox
+                :model-value="selectAllState"
+                :aria-label="selectAllState === true ? 'Deselect all Actions' : 'Select all Actions'"
+                :disabled="adding"
+                @update:model-value="selectAllVisible(selectAllState !== true)"
+              />
+            </template>
             <template #select-cell="{ row }">
               <UCheckbox
                 :model-value="selectedIds.includes(row.original.id)"
