@@ -2158,11 +2158,17 @@ const pageColumns = [
       const description = getPageDescription(row.original)
       return description
         ? h('p', {
-            'class': 'max-w-md truncate text-sm text-muted',
+            'class': 'max-w-[calc(22vw-2rem)] truncate text-sm text-muted',
             'data-tooltip': description,
             'data-tooltip-truncated': ''
           }, description)
         : null
+    },
+    meta: {
+      class: {
+        th: 'w-[22vw]',
+        td: 'w-[22vw]'
+      }
     }
   },
   {
