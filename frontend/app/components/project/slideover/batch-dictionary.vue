@@ -13,11 +13,12 @@ type BatchProject = {
 const props = defineProps<{
   workspaceId: string
   projects: BatchProject[]
+  defaultDictionaryId?: string | null
 }>()
 
 const emit = defineEmits<{ close: [completed: boolean] }>()
 const toast = useToast()
-const selectedDictionaryId = ref('')
+const selectedDictionaryId = ref(props.defaultDictionaryId ?? '')
 const isRunning = ref(false)
 const result = ref<DictionaryValidateAgainstSourcesResponse | null>(null)
 

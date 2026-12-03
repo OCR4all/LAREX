@@ -13,11 +13,12 @@ type BatchProject = {
 const props = defineProps<{
   workspaceId: string
   projects: BatchProject[]
+  defaultProfileId?: string | null
 }>()
 
 const emit = defineEmits<{ close: [completed: boolean] }>()
 const toast = useToast()
-const selectedProfileId = ref('')
+const selectedProfileId = ref(props.defaultProfileId ?? '')
 const isApplying = ref(false)
 const {
   rows: previewRows,

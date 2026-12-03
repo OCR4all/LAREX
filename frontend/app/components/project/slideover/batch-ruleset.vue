@@ -19,11 +19,12 @@ type ProjectResultRow = BatchProject & {
 const props = defineProps<{
   workspaceId: string
   projects: BatchProject[]
+  defaultRulesetId?: string | null
 }>()
 
 const emit = defineEmits<{ close: [completed: boolean] }>()
 const toast = useToast()
-const selectedRulesetId = ref('')
+const selectedRulesetId = ref(props.defaultRulesetId ?? '')
 const isRunning = ref(false)
 const result = ref<ValidateAgainstSourcesResponse | null>(null)
 

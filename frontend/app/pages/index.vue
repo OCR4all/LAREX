@@ -2,6 +2,7 @@
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 import type { Row } from '@tanstack/vue-table'
 import {
+  LazyActionSlideoverRun,
   LazyCodecSlideoverAction,
   LazyLibrarySlideoverCreate,
   LazyLibrarySlideoverDirectoryProjectName,
@@ -23,7 +24,7 @@ import {
   UPopover,
   ProjectProgress
 } from '#components'
-import type { CodecProjectScope, GenerateCodecFromSourcesResponse } from '@/types/codec'
+import type { GenerateCodecFromSourcesResponse } from '@/types/codec'
 import type {
   ProjectPackageImportOptions,
   ProjectPackageImportPreview,
@@ -36,7 +37,7 @@ import type { Page } from '@/types/project-page'
 
 const { selectedWorkspace } = await useWorkspaceBootstrap()
 const { capabilities: workspaceCapabilities } = useWorkspaceCapabilities(selectedWorkspace)
-const { allow, compactGroups } = useActionVisibility()
+const { allow } = useActionVisibility()
 const canCreateProjects = computed(() => allow(workspaceCapabilities.value.canManageProjects))
 
 const { maybeAutoStartDashboardTour } = useOnboarding()
@@ -94,6 +95,8 @@ const batchRulesetSlideover = overlay.create(LazyProjectSlideoverBatchRuleset)
 const exportTargetSlideover = overlay.create(LazyProjectSlideoverExportTarget)
 const packageImportSlideover = overlay.create(LazyProjectSlideoverPackageImport)
 const confirmSlideover = overlay.create(LazyUiConfirmSlideover)
+const actionRunSlideover = overlay.create(LazyActionSlideoverRun)
+const datasetRunPageSelection = useDatasetRunPageSelection()
 const { requestExportOptions } = useProjectExportDialog(exportTargetSlideover, confirmSlideover)
 const backgroundDownloads = useBackgroundDownloads()
 const importProjectPackageInput = ref<HTMLInputElement | null>(null)
@@ -143,15 +146,8 @@ type ProjectListItem = {
   codecId?: string | null
   dictionaryId?: string | null
   validationRulesetId?: string | null
-  capabilities?: {
-    canEdit: boolean
-    canShare: boolean
-    canDelete: boolean
-    canDeletePages: boolean
-    canUpload: boolean
-    canExportPackage: boolean
-    canChangePageState: boolean
-  }
+  normalizationProfileId?: string | null
+  capabilities?: Partial<ProjectCapabilities>
 }
 
 const {
@@ -221,6 +217,7 @@ function clearProjectFilters() {
 const selectedProjectIds = ref<Set<string>>(new Set())
 const hasSelection = computed(() => selectedProjectIds.value.size > 0)
 const deletingProjectIds = ref<Set<string>>(new Set())
+const starringProjectIds = ref<Set<string>>(new Set())
 const isOpeningSelectedProjectsInEditor = ref(false)
 const isBatchExporting = ref(false)
 const selectedProjects = computed(() => (data.value ?? []).filter(project => selectedProjectIds.value.has(project.id)))
@@ -520,7 +517,8 @@ function toEditableProject(project: ProjectListItem) {
     codecId: project.codecId ?? undefined,
     dictionaryId: project.dictionaryId ?? undefined,
     tagSetId: project.tagSetId ?? undefined,
-    validationRulesetId: project.validationRulesetId ?? undefined
+    validationRulesetId: project.validationRulesetId ?? undefined,
+    normalizationProfileId: project.normalizationProfileId ?? undefined
   }
 }
 
@@ -719,9 +717,13 @@ async function handleDeleteSelectedProjects() {
 }
 
 async function handleOpenSelectedProjectsInEditor() {
-  if (!selectedWorkspace.value || !canOpenSelectedProjectsInEditor.value) return
+  if (!canOpenSelectedProjectsInEditor.value) return
+  await openProjectsInEditor([...selectedProjects.value])
+}
 
-  const projectsToOpen = [...selectedProjects.value]
+async function openProjectsInEditor(projectsToOpen: ProjectListItem[]) {
+  if (!selectedWorkspace.value || isOpeningSelectedProjectsInEditor.value || projectsToOpen.length === 0) return
+
   isOpeningSelectedProjectsInEditor.value = true
 
   try {
@@ -744,7 +746,9 @@ async function handleOpenSelectedProjectsInEditor() {
     if (openableProjects.length === 0) {
       toast.add({
         title: 'No projects opened',
-        description: 'No selected project contains a page with an image that can be opened.',
+        description: projectsToOpen.length === 1
+          ? 'This project has no pages with images to open.'
+          : 'No selected project contains a page with an image that can be opened.',
         color: 'warning'
       })
       return
@@ -850,9 +854,13 @@ type BatchExportJob = {
 }
 
 async function exportSelectedProjects(mode: BatchExportMode) {
-  if (!selectedWorkspace.value || !canExportSelectedProjects.value) return
+  if (!canExportSelectedProjects.value) return
+  await exportProjects([...selectedProjects.value], mode)
+}
 
-  const projectsToExport = [...selectedProjects.value]
+async function exportProjects(projectsToExport: ProjectListItem[], mode: BatchExportMode) {
+  if (!selectedWorkspace.value || isBatchExporting.value || projectsToExport.length === 0) return
+
   const singleProject = projectsToExport.length === 1 ? projectsToExport[0] : undefined
   const workspaceId = selectedWorkspace.value
 
@@ -1009,40 +1017,125 @@ async function exportSelectedProjects(mode: BatchExportMode) {
   }
 }
 
-const selectedToolkitProjects = computed(() => selectedProjects.value.map(project => ({
-  id: project.id,
-  name: project.name
-})))
+function toToolkitProjects(projects: ProjectListItem[]) {
+  return projects.map(project => ({ id: project.id, name: project.name }))
+}
 
-async function openBatchDictionarySlideover() {
-  if (!selectedWorkspace.value || !hasSelection.value) return
+function sharedProjectValue(projects: ProjectListItem[], pick: (project: ProjectListItem) => string | null | undefined) {
+  const values = new Set(projects.map(project => pick(project) ?? null))
+  return values.size === 1 ? values.values().next().value ?? null : null
+}
+
+function canNormalizeProject(project: ProjectListItem) {
+  return allow(getProjectCapabilities(project).canEdit) && !project.locked
+}
+
+async function openBatchDictionarySlideover(projects: ProjectListItem[]) {
+  if (!selectedWorkspace.value || projects.length === 0) return
 
   const instance = batchDictionarySlideover.open({
     workspaceId: selectedWorkspace.value,
-    projects: selectedToolkitProjects.value
+    projects: toToolkitProjects(projects),
+    defaultDictionaryId: sharedProjectValue(projects, project => project.dictionaryId)
   })
   await instance.result
 }
 
-async function openBatchNormalizationSlideover() {
-  if (!selectedWorkspace.value || !canNormalizeSelectedProjects.value) return
+async function openBatchNormalizationSlideover(projects: ProjectListItem[]) {
+  if (!selectedWorkspace.value || projects.length === 0 || !projects.every(canNormalizeProject)) return
 
   const instance = batchNormalizationSlideover.open({
     workspaceId: selectedWorkspace.value,
-    projects: selectedToolkitProjects.value
+    projects: toToolkitProjects(projects),
+    defaultProfileId: sharedProjectValue(projects, project => project.normalizationProfileId)
   })
   const completed = await instance.result
   if (completed) await refreshNuxtData(projectsKey.value)
 }
 
-async function openBatchRulesetSlideover() {
-  if (!selectedWorkspace.value || !hasSelection.value) return
+async function openBatchRulesetSlideover(projects: ProjectListItem[]) {
+  if (!selectedWorkspace.value || projects.length === 0) return
 
   const instance = batchRulesetSlideover.open({
     workspaceId: selectedWorkspace.value,
-    projects: selectedToolkitProjects.value
+    projects: toToolkitProjects(projects),
+    defaultRulesetId: sharedProjectValue(projects, project => project.validationRulesetId)
   })
   await instance.result
+}
+
+async function openCodecValidateSlideover(project: ProjectListItem) {
+  if (!selectedWorkspace.value) return
+
+  const instance = codecActionSlideover.open({
+    mode: 'validate',
+    workspaceId: selectedWorkspace.value,
+    sources: [{ projectId: project.id, pageIds: [] }],
+    defaultCodecId: project.codecId ?? null
+  })
+  await instance.result
+}
+
+async function toggleProjectStar(project: ProjectListItem) {
+  if (!selectedWorkspace.value || starringProjectIds.value.has(project.id)) return
+
+  const workspaceId = selectedWorkspace.value
+  starringProjectIds.value = new Set(starringProjectIds.value).add(project.id)
+  try {
+    await $fetch(`/api/projects/${project.id}/star/toggle`, { method: 'PUT' })
+    await Promise.all([
+      refreshNuxtData(projectsKey.value),
+      refreshNuxtData(wsKey(workspaceId, 'projects', 'starred'))
+    ])
+  } catch (error) {
+    toast.add({
+      title: 'Error toggling star',
+      description: extractApiErrorMessage(error, 'Failed to update star status'),
+      color: 'error',
+      icon: 'i-lucide-alert-circle'
+    })
+  } finally {
+    const next = new Set(starringProjectIds.value)
+    next.delete(project.id)
+    starringProjectIds.value = next
+  }
+}
+
+async function openActionRunSlideover(project: ProjectListItem) {
+  if (!selectedWorkspace.value) return
+
+  let pages: Page[]
+  try {
+    pages = await $fetch<Page[]>(`/api/projects/${project.id}/pages`)
+  } catch (error) {
+    toast.add({
+      title: 'Could not load pages',
+      description: extractApiErrorMessage(error, 'Could not load the project\'s pages.'),
+      color: 'error'
+    })
+    return
+  }
+
+  const instance = actionRunSlideover.open({
+    workspaceId: selectedWorkspace.value,
+    projectId: project.id,
+    projectName: project.name,
+    pageIds: [],
+    pages: pages.map(page => ({
+      id: page.id,
+      name: page.name,
+      imageCount: page.imageCount ?? 0,
+      xmlFileCount: page.xmlFileCount ?? 0,
+      imageVariants: page.imageVariants ?? []
+    }))
+  })
+  const changed = await instance.result
+  if (changed) await refreshNuxtData(projectsKey.value)
+}
+
+function openDatasetRun(kind: 'training' | 'evaluation', project: ProjectListItem) {
+  datasetRunPageSelection.value = null
+  void navigateTo({ path: `/${kind}/new`, query: { project: project.id } })
 }
 
 const batchExportItems = computed<DropdownMenuItem[][]>(() => [[
@@ -1068,59 +1161,147 @@ const batchExportItems = computed<DropdownMenuItem[][]>(() => [[
 ]])
 
 function getRowItems(row: Row<ProjectListItem>) {
-  const capabilities = getProjectCapabilities(row.original)
-  const groups: DropdownMenuItem[][] = [[
+  const project = row.original
+  const capabilities = getProjectCapabilities(project)
+  const hasPages = project.pageCount > 0
+  const canEdit = allow(capabilities.canEdit)
+  const canExport = allow(capabilities.canExportPackage)
+
+  const projectItems: DropdownMenuItem[] = [
+    { type: 'label', label: 'Project' },
     {
-      type: 'label',
-      label: 'Actions'
+      label: 'Open project',
+      icon: 'i-lucide-folder-open',
+      onSelect: () => { void navigateTo(`/project/${project.id}`) }
     },
     {
-      label: 'Open Project',
-      icon: 'i-lucide-folder-open',
-      onSelect() {
-        navigateTo(`/project/${row.original.id}`)
-      }
+      label: 'Open in Editor',
+      icon: 'i-lucide-pencil',
+      disabled: !hasPages || project.locked || isOpeningSelectedProjectsInEditor.value,
+      onSelect: () => { void openProjectsInEditor([project]) }
+    },
+    {
+      label: project.isStarred ? 'Unstar project' : 'Star project',
+      icon: project.isStarred ? 'i-prime-star-fill' : 'i-prime-star',
+      disabled: starringProjectIds.value.has(project.id),
+      onSelect: () => { void toggleProjectStar(project) }
     }
-  ]]
-
-  const mutationActions: DropdownMenuItem[] = []
-  if (allow(capabilities.canEdit) && !row.original.locked) {
-    mutationActions.push({
-      label: 'Edit',
+  ]
+  if (canEdit && !project.locked) {
+    projectItems.push({
+      label: 'Edit project',
       icon: 'i-lucide-edit',
-      onSelect() {
-        void openEditProjectSlideover(row.original)
-      }
+      onSelect: () => { void openEditProjectSlideover(project) }
+    })
+  }
+  if (allow(capabilities.canShare) && !project.locked) {
+    projectItems.push({
+      label: 'Share project',
+      icon: 'i-lucide-share-2',
+      onSelect: () => { void openShareSlideover(project) }
     })
   }
 
-  if (allow(capabilities.canShare) && !row.original.locked) {
-    mutationActions.push({
-      label: 'Share',
-      icon: 'i-lucide-share',
-      onSelect() {
-        void openShareSlideover(row.original)
-      }
+  const larexActionItems: DropdownMenuItem[] = [{ type: 'label', label: 'Actions' }]
+  if (allow(capabilities.canExecuteActions)) {
+    larexActionItems.push({
+      label: 'Run Action',
+      icon: 'i-lucide-play',
+      disabled: !hasPages || project.locked,
+      onSelect: () => { void openActionRunSlideover(project) }
     })
   }
+  larexActionItems.push(
+    {
+      label: 'Train on this project',
+      icon: 'i-lucide-brain-circuit',
+      disabled: !hasPages,
+      onSelect: () => openDatasetRun('training', project)
+    },
+    {
+      label: 'Evaluate on this project',
+      icon: 'i-lucide-chart-no-axes-combined',
+      disabled: !hasPages,
+      onSelect: () => openDatasetRun('evaluation', project)
+    }
+  )
 
-  if (allow(capabilities.canDelete) && !row.original.locked) {
-    mutationActions.push({
-      label: 'Delete',
+  const textItems: DropdownMenuItem[] = [{ type: 'label', label: 'Text' }]
+  if (canNormalizeProject(project)) {
+    textItems.push({
+      label: 'Normalization',
+      icon: 'i-lucide-wand-sparkles',
+      disabled: !hasPages,
+      onSelect: () => { void openBatchNormalizationSlideover([project]) }
+    })
+  }
+  textItems.push({
+    label: 'Generate codec',
+    icon: 'i-lucide-case-lower',
+    disabled: !hasPages,
+    onSelect: () => { void openCodecGenerateSlideover([project]) }
+  })
+
+  const validationItems: DropdownMenuItem[] = [
+    { type: 'label', label: 'Validation' },
+    {
+      label: 'Validate codec',
+      icon: 'i-lucide-badge-check',
+      disabled: !hasPages,
+      onSelect: () => { void openCodecValidateSlideover(project) }
+    },
+    {
+      label: 'Validate dictionary',
+      icon: 'i-lucide-book-check',
+      disabled: !hasPages,
+      onSelect: () => { void openBatchDictionarySlideover([project]) }
+    },
+    {
+      label: 'Validate ruleset',
+      icon: 'i-lucide-shield-alert',
+      disabled: !hasPages,
+      onSelect: () => { void openBatchRulesetSlideover([project]) }
+    }
+  ]
+
+  const transferItems: DropdownMenuItem[] = [{ type: 'label', label: 'Export' }]
+  if (canExport) {
+    const exportDisabled = !hasPages || isBatchExporting.value
+    transferItems.push(
+      {
+        label: 'Export project (basic)',
+        icon: 'i-lucide-file-archive',
+        disabled: exportDisabled,
+        onSelect: () => { void exportProjects([project], 'basic') }
+      },
+      {
+        label: 'Export converted output',
+        icon: 'i-lucide-file-output',
+        disabled: exportDisabled,
+        onSelect: () => { void exportProjects([project], 'project') }
+      },
+      {
+        label: 'Export LAREX package (transfer)',
+        icon: 'i-lucide-package',
+        disabled: exportDisabled,
+        onSelect: () => { void exportProjects([project], 'package') }
+      }
+    )
+  }
+
+  const deleteItems: DropdownMenuItem[] = []
+  if (allow(capabilities.canDelete) && !project.locked) {
+    deleteItems.push({
+      label: 'Delete project',
       icon: 'i-lucide-trash',
       color: 'error',
-      disabled: deletingProjectIds.value.has(row.original.id),
-      onSelect() {
-        void handleDeleteProject(row.original)
-      }
+      disabled: deletingProjectIds.value.has(project.id),
+      onSelect: () => { void handleDeleteProject(project) }
     })
   }
 
-  if (mutationActions.length > 0) {
-    groups.push(mutationActions)
-  }
-
-  return compactGroups(groups)
+  return [projectItems, larexActionItems, textItems, validationItems, transferItems, deleteItems]
+    .filter(group => group.some(item => item.type !== 'label'))
 }
 
 const contextMenuRow = ref<Row<ProjectListItem> | null>(null)
@@ -1133,20 +1314,13 @@ function handleRowContextMenu(_event: Event, row: { original: Record<string, unk
   contextMenuRow.value = row as Row<ProjectListItem>
 }
 
-const selectedSources = computed<CodecProjectScope[]>(() => {
-  return Array.from(selectedProjectIds.value).map(projectId => ({
-    projectId,
-    pageIds: []
-  }))
-})
-
-async function openCodecGenerateSlideover() {
-  if (!selectedWorkspace.value || !hasSelection.value) return
+async function openCodecGenerateSlideover(projects: ProjectListItem[]) {
+  if (!selectedWorkspace.value || projects.length === 0) return
 
   const instance = codecActionSlideover.open({
     mode: 'generate',
     workspaceId: selectedWorkspace.value,
-    sources: selectedSources.value
+    sources: projects.map(project => ({ projectId: project.id, pageIds: [] }))
   })
   const result = await instance.result as GenerateCodecFromSourcesResponse | null
   if (!result) return
@@ -1160,25 +1334,25 @@ const batchToolkitItems = computed<DropdownMenuItem[][]>(() => [[
     label: 'Generate Codec',
     icon: 'i-lucide-binary',
     disabled: !hasSelection.value,
-    onSelect: () => { void openCodecGenerateSlideover() }
+    onSelect: () => { void openCodecGenerateSlideover(selectedProjects.value) }
   },
   {
     label: 'Check Dictionary',
     icon: 'i-lucide-spell-check-2',
     disabled: !hasSelection.value,
-    onSelect: () => { void openBatchDictionarySlideover() }
+    onSelect: () => { void openBatchDictionarySlideover(selectedProjects.value) }
   },
   {
     label: 'Normalize Text',
     icon: 'i-lucide-wand-sparkles',
     disabled: !canNormalizeSelectedProjects.value,
-    onSelect: () => { void openBatchNormalizationSlideover() }
+    onSelect: () => { void openBatchNormalizationSlideover(selectedProjects.value) }
   },
   {
     label: 'Validate with Ruleset',
     icon: 'i-lucide-list-checks',
     disabled: !hasSelection.value,
-    onSelect: () => { void openBatchRulesetSlideover() }
+    onSelect: () => { void openBatchRulesetSlideover(selectedProjects.value) }
   }
 ]])
 
