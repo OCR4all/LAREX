@@ -1261,7 +1261,7 @@ function close() {
               :loading="loading"
               :get-row-id="(item: ExecutableActionProcessorResponse) => item.processor.id"
               :ui="{ base: 'w-full min-w-[44rem] table-fixed border-separate border-spacing-0', td: 'border-b border-default whitespace-normal align-top' }"
-              :meta="{ class: { tr: (row: { original: ExecutableActionProcessorResponse }) => row.original.executable ? 'cursor-pointer hover:bg-accented/50! focus-visible:bg-accented/50' : 'cursor-not-allowed opacity-60' } }"
+              :meta="{ class: { tr: (row: { original: ExecutableActionProcessorResponse }) => row.original.executable ? 'cursor-pointer focus-visible:bg-accented/50' : 'cursor-not-allowed opacity-60' } }"
               @select="(_event: Event, row: { original: ExecutableActionProcessorResponse }) => selectAction(row.original)"
               @keydown.enter="activateActionRow"
               @keydown.space="activateActionRow"

@@ -14,6 +14,15 @@ const DEFAULT_TABLE_UI = {
   td: 'border-b border-default',
   separator: 'h-0'
 }
+const ROW_HOVER_UI = [
+  '[&>tr[data-slot=tr]>td]:transition-colors',
+  '[&>tr]:data-[selectable=true]:hover:bg-transparent',
+  '[&>tr[data-slot=tr]:hover>td]:bg-elevated/50',
+  '[&>tr[data-slot=tr]:hover>td]:border-b-transparent',
+  '[&>tr:has(+tr[data-slot=tr]:hover)>td]:border-b-transparent',
+  '[&>tr[data-slot=tr]:hover>td:first-child]:rounded-l-lg',
+  '[&>tr[data-slot=tr]:hover>td:last-child]:rounded-r-lg'
+].join(' ')
 
 const props = withDefaults(defineProps<{
   tableId: string
@@ -49,10 +58,13 @@ const tableAttrs = computed(() => {
   return rest
 })
 
-const tableUi = computed(() => ({
-  ...DEFAULT_TABLE_UI,
-  ...((attrs.ui as Record<string, unknown> | undefined) ?? {})
-}))
+const tableUi = computed(() => {
+  const ui: Record<string, unknown> = {
+    ...DEFAULT_TABLE_UI,
+    ...((attrs.ui as Record<string, unknown> | undefined) ?? {})
+  }
+  return { ...ui, tbody: `${ui.tbody ?? ''} ${ROW_HOVER_UI}`.trim() }
+})
 
 type TableRow = {
   getValue: (columnId: string) => unknown
