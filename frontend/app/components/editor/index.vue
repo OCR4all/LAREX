@@ -2459,7 +2459,7 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
           <Icon name="i-lucide-lock" class="size-3.5 shrink-0" />
           <span>Read-only</span>
         </div>
-        <span class="editor-status-message" :title="pageLockDescription">{{ pageLockDescription }}</span>
+        <span class="editor-status-message" :title="pageLockDescription ?? undefined">{{ pageLockDescription }}</span>
       </div>
 
       <div
