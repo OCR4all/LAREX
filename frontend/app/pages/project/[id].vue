@@ -228,6 +228,11 @@ const pageFilterSummary = computed(() => {
   return `${backendFilteredPageIds.value.size} of ${pages.value?.length ?? 0} pages match`
 })
 
+function clearAllPageTableFilters() {
+  resetFilters()
+  clearPageFilters()
+}
+
 watchDebounced(pageFilterSignature, () => {
   void applyPageFilters([projectId])
 }, { debounce: 300, immediate: true })
@@ -249,11 +254,6 @@ const {
   pagesSafe,
   sort,
   globalFilter,
-  tagFilterOperator,
-  annotationStatusFilter,
-  workflowStateFilter,
-  workflowStateOptions,
-  activeProjectPageFilters,
   filteredPages,
   selectedPageIds,
   hasSelection,
@@ -276,7 +276,6 @@ const {
   togglePageOrderingMode,
   getScopedPageIds,
   uniqueTags,
-  selectedTags,
   resetFilters,
   getPageDescription
 } = useProjectPagesTable({
@@ -2686,29 +2685,33 @@ const toolbarRefresh = useRefreshFeedback(() => refreshPagesData({ manual: true 
 
       <UDashboardToolbar v-if="project">
         <template #left>
-          <PageTableFilters
-            v-model:search="globalFilter"
-            v-model:tags="selectedTags"
-            v-model:tag-operator="tagFilterOperator"
-            v-model:annotation-status="annotationStatusFilter"
-            v-model:workflow-state="workflowStateFilter"
-            :tag-options="uniqueTags"
-            :workflow-state-options="workflowStateOptions"
-            :active="activeProjectPageFilters.length > 0"
-            @clear="resetFilters"
+          <UInput
+            v-model="globalFilter"
+            icon="i-lucide-search"
+            placeholder="Search pages..."
+            class="w-64"
           >
-            <PageFilterPopover
-              v-model="pageFilterState"
-              v-model:open="pageFilterOpen"
-              :summary="pageFilterSummary"
-              :loading="isPageFilterLoading"
-              :error="pageFilterError"
-              :label-items="pageFilterLabelItems"
-              :tag-items="uniqueTags"
-              :xml-attributes="pageFilterXmlAttributes"
-              @clear="clearPageFilters"
-            />
-          </PageTableFilters>
+            <template v-if="globalFilter" #trailing>
+              <UButton
+                color="neutral"
+                variant="link"
+                icon="i-lucide-x"
+                aria-label="Clear search"
+                @click="globalFilter = ''"
+              />
+            </template>
+          </UInput>
+          <PageFilterPopover
+            v-model="pageFilterState"
+            v-model:open="pageFilterOpen"
+            :summary="pageFilterSummary"
+            :loading="isPageFilterLoading"
+            :error="pageFilterError"
+            :label-items="pageFilterLabelItems"
+            :tag-items="uniqueTags"
+            :xml-attributes="pageFilterXmlAttributes"
+            @clear="clearPageFilters"
+          />
         </template>
         <template #right>
           <UTooltip
@@ -2912,7 +2915,7 @@ const toolbarRefresh = useRefreshFeedback(() => refreshPagesData({ manual: true 
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                @click="resetFilters"
+                @click="clearAllPageTableFilters"
               >
                 Clear all filters
               </UButton>

@@ -23,19 +23,21 @@ const hasRows = computed(() => hasPageFilterRows(state.value))
 
 <template>
   <UPopover v-model:open="isOpen" :content="{ side: 'bottom', align: 'start', sideOffset: 8 }">
-    <UButton
-      icon="i-lucide-funnel"
-      :color="activeCount ? 'primary' : 'neutral'"
-      :variant="activeCount ? 'soft' : 'outline'"
-      :aria-label="activeCount ? `Page filters active (${activeCount})` : 'Filter pages'"
-    >
-      Filters
-      <template v-if="activeCount" #trailing>
-        <UBadge size="xs" color="primary" variant="solid">
-          {{ activeCount }}
-        </UBadge>
-      </template>
-    </UButton>
+    <UTooltip :text="activeCount ? `${activeCount} page ${activeCount === 1 ? 'filter' : 'filters'} active` : 'Filter pages'">
+      <UChip
+        :show="activeCount > 0"
+        :text="activeCount"
+        size="3xl"
+        color="primary"
+      >
+        <UButton
+          icon="i-lucide-funnel"
+          :color="activeCount ? 'primary' : 'neutral'"
+          :variant="activeCount ? 'outline' : 'ghost'"
+          :aria-label="activeCount ? `Page filters, ${activeCount} active` : 'Filter pages'"
+        />
+      </UChip>
+    </UTooltip>
 
     <template #content>
       <PageFilterBuilder
