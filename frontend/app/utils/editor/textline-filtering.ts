@@ -3,6 +3,7 @@ import { isTextRegion } from '@/models/editor'
 import { matchesTextIndex } from '@/utils/text-index'
 
 export type PresenceFilter = 'all' | 'with' | 'without'
+export type TextlineAdditionalFilter = 'empty' | 'matchingFilter' | 'dictionaryMismatch'
 
 export interface TextlineFilters {
   gt: PresenceFilter

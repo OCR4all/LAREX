@@ -103,9 +103,11 @@ const commentQueryModel = computed({
 })
 const hidesEmptyRegions = computed(() => searchQuery.value.trim().length > 0 || commentQueryModel.value.trim().length > 0)
 const sortOrder = ref<'asc' | 'desc' | 'confidence'>('asc')
-const additionalFilters = ref<Array<'empty' | 'matchingFilter' | 'dictionaryMismatch'>>([])
-const commentsFilter = ref<PresenceFilter>('all')
-const diffFilter = ref<PresenceFilter>('all')
+const {
+  textlineAdditionalFilters: additionalFilters,
+  textlineCommentsFilter: commentsFilter,
+  textlineDiffFilter: diffFilter
+} = storeToRefs(uiStore)
 
 const collapsedRegionIds = ref<Set<string>>(new Set())
 const orderOverrideByRegion = ref<Record<string, string[]>>({})

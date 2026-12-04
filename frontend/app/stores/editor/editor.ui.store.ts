@@ -18,6 +18,7 @@ import type {
 } from './types'
 import { useEditorPreferences } from '@/composables/use-editor-preferences'
 import { DEFAULT_TEXTLINE_SORT_ORDER, normalizeTextlineSortOrder, type TextlineSortOrder } from '@/utils/editor/textline-navigation'
+import type { PresenceFilter, TextlineAdditionalFilter } from '@/utils/editor/textline-filtering'
 import { createEmptyRelationDraft } from '@/utils/editor/relations'
 import { VERTEX_SIZE_PRESETS } from '@/utils/editor/editor-constants'
 
@@ -94,6 +95,9 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
   const textViewAutoSelectFirstLine = ref<boolean>(true)
   const textViewHideNonAssignedIndices = ref<boolean>(false)
   const textlineSortOrder = ref<TextlineSortOrder>(DEFAULT_TEXTLINE_SORT_ORDER)
+  const textlineCommentsFilter = ref<PresenceFilter>('all')
+  const textlineDiffFilter = ref<PresenceFilter>('all')
+  const textlineAdditionalFilters = ref<TextlineAdditionalFilter[]>([])
   const textModeSubmode = ref<TextModeSubmode>('visual')
   const canvasTextCorrectionOverlaySnapToLine = ref<boolean>(true)
   const canvasTextCorrectionOverlayXRatio = ref<number | null>(null)
@@ -723,6 +727,9 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
     textViewAutoSelectFirstLine,
     textViewHideNonAssignedIndices,
     textlineSortOrder,
+    textlineCommentsFilter,
+    textlineDiffFilter,
+    textlineAdditionalFilters,
     textModeSubmode,
     canvasTextCorrectionOverlaySnapToLine,
     canvasTextCorrectionOverlayXRatio,
