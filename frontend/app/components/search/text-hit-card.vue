@@ -38,6 +38,7 @@ function handleImageError() {
   emit('layout-change')
 }
 
+const isCommentHit = computed(() => props.hit.matchedIndices.length === 0 && props.hit.textIndex == null)
 const editorLink = computed(() => {
   const params = new URLSearchParams({
     projectId: props.hit.projectId,
@@ -45,14 +46,14 @@ const editorLink = computed(() => {
     editorMode: 'text',
     textView: 'textline'
   })
-  if (props.textFilter?.trim()) {
-    params.set('textSearch', props.textFilter.trim())
+  const query = props.textFilter?.trim()
+  if (query) {
+    params.set(isCommentHit.value ? 'commentSearch' : 'textSearch', query)
   }
   return `/editor?${params.toString()}`
 })
 const projectLink = computed(() => `/project/${props.hit.projectId}`)
 
-const isCommentHit = computed(() => props.hit.matchedIndices.length === 0 && props.hit.textIndex == null)
 const pageStateMeta = computed(() => props.hit.pageState ? PAGE_WORKFLOW_STATE_META[props.hit.pageState] : null)
 const partialMatchLabel = computed(() => {
   if (isCommentHit.value) return null
@@ -114,14 +115,6 @@ const matchColor = computed(() => {
           <UBadge :color="matchColor" variant="subtle">
             {{ hit.matchKind }}
           </UBadge>
-          <UBadge
-            v-if="isCommentHit"
-            color="info"
-            variant="subtle"
-            icon="i-lucide-message-square"
-          >
-            {{ scopeLabel }} comment
-          </UBadge>
           <span v-if="showPageName" class="text-sm font-medium text-highlighted truncate">{{ hit.pageName }}</span>
           <span v-if="showPageName && showProjectName" class="text-sm text-muted">/</span>
           <span v-if="showProjectName" class="text-sm text-muted truncate">{{ hit.projectName }}</span>
@@ -175,8 +168,22 @@ const matchColor = computed(() => {
 
         <!-- SearchService escapes source text before adding the supported <mark> tags. -->
         <!-- eslint-disable vue/no-v-html -->
+        <figure
+          v-if="isCommentHit"
+          class="rounded-lg border-l-4 border-info bg-info/5 px-4 py-3"
+        >
+          <figcaption class="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-info font-sans">
+            <UIcon name="i-lucide-message-square-quote" class="size-4" />
+            Comment on this {{ scopeLabel.toLowerCase() }}
+          </figcaption>
+          <blockquote
+            :class="compact ? 'text-base leading-6 text-highlighted break-words font-sans' : 'text-lg leading-7 text-highlighted break-words font-sans'"
+            v-html="hit.snippetHtml"
+          />
+        </figure>
         <div
-          :class="compact ? 'text-sm leading-5.5 text-toned break-words font-junicode' : 'text-sm leading-6 text-toned break-words font-junicode'"
+          v-else
+          :class="compact ? 'text-base leading-6 text-highlighted break-words font-junicode' : 'text-lg leading-7 text-highlighted break-words font-junicode'"
           v-html="hit.snippetHtml"
         />
 
@@ -190,7 +197,7 @@ const matchColor = computed(() => {
           <div
             v-for="(variant, variantIndex) in hit.variants"
             :key="`${variant.textIndex}-${variantIndex}`"
-            class="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-3 py-1.5 text-sm"
+            class="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-3 py-1.5 text-base"
             :class="variant.matched ? 'bg-primary/5' : ''"
           >
             <span class="flex items-center gap-1 text-xs font-sans" :class="variant.matched ? 'text-highlighted font-medium' : 'text-muted'">
@@ -233,6 +240,7 @@ const matchColor = computed(() => {
             size="sm"
             icon="i-lucide-square-arrow-out-up-right"
             :to="editorLink"
+            target="_blank"
             class="font-sans"
           >
             Open in Editor
@@ -243,6 +251,7 @@ const matchColor = computed(() => {
             variant="outline"
             icon="i-lucide-folder-open"
             :to="projectLink"
+            target="_blank"
             class="font-sans"
           >
             Open Project

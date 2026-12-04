@@ -39,7 +39,6 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const overlay = useOverlay()
-const editorHandoff = useEditorHandoff()
 const { selectedWorkspace } = await useWorkspaceBootstrap()
 
 const viewTabItems = [
@@ -421,14 +420,15 @@ async function openHitsInEditor() {
     }
     if (result.totalPages > OPEN_HITS_CONFIRM_THRESHOLD && !await confirmOpenManyPages(result.totalPages, result.projects.length)) return
     const topHit = loadedHits.value[0]
-    editorHandoff.value = {
+    const handoffId = storeEditorHandoff({
       selections: result.projects.map(project => ({ projectId: project.projectId, projectName: project.projectName, pageIds: project.pageIds })),
       filterState: handoffFilterState(),
       focus: topHit ? { projectId: topHit.projectId, pageId: topHit.pageId } : null,
       textSearch: handoffTextlineSearch(),
       commentSearch: isTextTarget.value ? '' : searchQuery.value
-    }
-    await navigateTo('/editor')
+    })
+    const editorUrl = `/editor?handoff=${handoffId}`
+    if (!window.open(editorUrl, '_blank')) await navigateTo(editorUrl)
   } catch (error: unknown) {
     toast.add({ title: 'Could not open hits', description: searchErrorMessage(error), color: 'error', icon: 'i-lucide-alert-circle' })
   } finally {
@@ -501,7 +501,18 @@ function handleScroll() {
 <template>
   <UDashboardPanel id="workspace-search" :ui="{ body: 'p-0 sm:p-0' }">
     <template #header>
-      <UDashboardNavbar title="Workspace Search" />
+      <UDashboardNavbar title="Workspace Search">
+        <template #right>
+          <UButton
+            icon="i-lucide-square-arrow-out-up-right"
+            :loading="isOpeningHits"
+            :disabled="!canSearch || isLoadingInitial || totalHits === 0"
+            @click="openHitsInEditor"
+          >
+            Open hits in editor
+          </UButton>
+        </template>
+      </UDashboardNavbar>
 
       <UDashboardToolbar>
         <template #left>
@@ -531,16 +542,6 @@ function handleScroll() {
           />
         </template>
         <template #right>
-          <UButton
-            icon="i-lucide-square-pen"
-            color="neutral"
-            variant="outline"
-            :loading="isOpeningHits"
-            :disabled="!canSearch || isLoadingInitial || totalHits === 0"
-            @click="openHitsInEditor"
-          >
-            Open hits in editor
-          </UButton>
           <UTabs
             :model-value="viewMode"
             :items="viewTabItems"
@@ -571,9 +572,15 @@ function handleScroll() {
               color="neutral"
               variant="ghost"
               icon="i-lucide-x"
+              aria-label="Clear all filters"
               @click="clearFilters()"
             >
-              Clear {{ activeFilterCount }}
+              Clear
+              <template #trailing>
+                <UBadge size="sm" color="neutral" variant="subtle">
+                  {{ activeFilterCount }}
+                </UBadge>
+              </template>
             </UButton>
           </div>
 

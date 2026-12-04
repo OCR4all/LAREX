@@ -399,12 +399,13 @@ async function openSelectionsInEditor(
   }
 }
 
-const editorHandoff = useEditorHandoff()
-
 async function consumeEditorHandoff() {
-  const handoff = editorHandoff.value
+  const handoffId = typeof route.query.handoff === 'string' ? route.query.handoff : null
+  if (!handoffId) return
+  const { handoff: _handoff, ...nextQuery } = route.query
+  await router.replace({ path: route.path, query: nextQuery })
+  const handoff = takeEditorHandoff(handoffId)
   if (!handoff) return
-  editorHandoff.value = null
   setFilterStateForProjects(handoff.filterState, handoff.selections.map(selection => selection.projectId))
   const focusProjectId = handoff.focus?.projectId
   const selections = [

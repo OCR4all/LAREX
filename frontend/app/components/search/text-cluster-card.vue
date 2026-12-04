@@ -40,6 +40,7 @@ watch(() => [...openPages.value], async () => {
         variant="ghost"
         icon="i-lucide-folder-open"
         :to="`/project/${group.projectId}`"
+        target="_blank"
       >
         Open project
       </UButton>

@@ -43,6 +43,8 @@ export function useEditorDeepLinks(options: EditorDeepLinksOptions) {
     const editorMode = getSingleQueryValue(options.route.query.editorMode)
     const textView = getSingleQueryValue(options.route.query.textView)
     const textSearch = getSingleQueryValue(options.route.query.textSearch)
+    const commentSearch = getSingleQueryValue(options.route.query.commentSearch)
+    const hasSearch = textSearch !== null || commentSearch !== null
     if (!projectId || !pageId) return
 
     isApplyingPageDeepLink.value = true
@@ -67,7 +69,8 @@ export function useEditorDeepLinks(options: EditorDeepLinksOptions) {
         sessionStore.updateTextViewSettings(current => ({
           ...current,
           mode: 'textline',
-          searchQuery: textSearch ?? current.searchQuery
+          searchQuery: hasSearch ? (textSearch ?? '') : current.searchQuery,
+          commentQuery: hasSearch ? (commentSearch ?? '') : current.commentQuery
         }))
       }
 
@@ -78,6 +81,7 @@ export function useEditorDeepLinks(options: EditorDeepLinksOptions) {
       delete nextQuery.editorMode
       delete nextQuery.textView
       delete nextQuery.textSearch
+      delete nextQuery.commentSearch
       await options.router.replace({ path: options.route.path, query: nextQuery })
     } catch (error) {
       toast.add({
