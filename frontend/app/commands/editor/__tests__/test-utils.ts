@@ -89,7 +89,6 @@ export function createMockSession(initialDocument?: PcGts): {
     confidenceRange: [0, 1] as [number, number],
     selectedIndices: [] as number[],
     filterUnindexed: false,
-    showNonAssignedIndices: false,
     gtFilter: 'all' as const,
     padding: 10
   })

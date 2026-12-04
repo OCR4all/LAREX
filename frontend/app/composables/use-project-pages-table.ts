@@ -26,6 +26,7 @@ type ProjectPagesTableOptions = {
   canManageProjects: ComputedRef<boolean>
   canDeletePages: ComputedRef<boolean>
   getErrorMessage: (error: unknown, fallback: string) => string
+  pageIdFilter?: Ref<ReadonlySet<string> | null>
 }
 
 export function useProjectPagesTable(options: ProjectPagesTableOptions) {
@@ -38,7 +39,7 @@ export function useProjectPagesTable(options: ProjectPagesTableOptions) {
       description,
       projectOrderPosition: index + 1
     }
-  }))
+  }).filter(page => !options.pageIdFilter?.value || options.pageIdFilter.value.has(page.id)))
   const {
     sort,
     globalFilter,
@@ -107,6 +108,7 @@ export function useProjectPagesTable(options: ProjectPagesTableOptions) {
     sort.value.column === 'projectOrderPosition'
     && sort.value.direction === 'asc'
     && !hasPageOrderFilters.value
+    && !options.pageIdFilter?.value
   )
   const canDragProjectPageOrder = computed(() =>
     isPageOrderingMode.value

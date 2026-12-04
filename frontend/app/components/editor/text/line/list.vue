@@ -5,7 +5,7 @@ import { PolygonType } from '@/models/editor'
 import type { TextContentVariantData } from '@/models/editor'
 import type { Point } from '@/models/editor/types'
 import { worldToImage } from '@/utils/editor/coordinates'
-import { matchesTextlineFilters } from '@/utils/editor/textline-filtering'
+import { collectTextlineComments, matchesCommentQuery, matchesTextlineFilters } from '@/utils/editor/textline-filtering'
 import { matchesTextIndex, textIndexOf, variantIndexFor } from '@/utils/text-index'
 import type { PresenceFilter } from '@/utils/editor/textline-filtering'
 import { getRegionColor } from '@/utils/editor/region-colors'
@@ -92,6 +92,16 @@ const searchQuery = computed({
     }))
   }
 })
+const commentQueryModel = computed({
+  get: () => textViewSettings.value.commentQuery ?? '',
+  set: (next: string) => {
+    sessionStore.updateTextViewSettings(current => ({
+      ...current,
+      commentQuery: next
+    }))
+  }
+})
+const hidesEmptyRegions = computed(() => searchQuery.value.trim().length > 0 || commentQueryModel.value.trim().length > 0)
 const sortOrder = ref<'asc' | 'desc' | 'confidence'>('asc')
 const additionalFilters = ref<Array<'empty' | 'matchingFilter' | 'dictionaryMismatch'>>([])
 const commentsFilter = ref<PresenceFilter>('all')
@@ -247,7 +257,7 @@ const hasUnindexed = computed(() => {
       || !Number.isFinite(variant.index) || variant.index < 0))
 })
 
-const showNonAssignedIndicesModel = computed(() => textViewSettings.value.showNonAssignedIndices)
+const showNonAssignedIndicesModel = computed(() => !uiStore.textViewHideNonAssignedIndices)
 
 const gtFilterModel = computed({
   get: () => textViewSettings.value.gtFilter,
@@ -315,7 +325,7 @@ function getRenderedTextlineOrder(): typeof displayTextlines.value {
 
   for (const region of regionMeta.value) {
     const regionTextlines = textlinesByRegion.value.get(region.id) ?? []
-    if (searchQuery.value && regionTextlines.length === 0) continue
+    if (hidesEmptyRegions.value && regionTextlines.length === 0) continue
     if (collapsedRegionIds.value.has(region.id)) continue
     ordered.push(...regionTextlines)
   }
@@ -938,7 +948,9 @@ const textlines = computed(() => {
       readingDirection: textLineReadingDirectionById.value[tl.id],
       textContentVariants: visibleTextContentVariants,
       allTextContentVariants,
-      hiddenTextContentVariants: allTextContentVariants.filter(te => te.text.trim().length > 0 && !visibleTextContentVariants.includes(te)),
+      hiddenTextContentVariants: allTextContentVariants.filter(te => te.text.trim().length > 0
+        && !visibleTextContentVariants.includes(te)
+        && (showNonAssignedIndicesModel.value || variantRole(te.index) !== 'nonAssigned')),
       hasAnyText: allTextContentVariants.some(te => te.text.trim().length > 0),
       hasGtVariant,
       recognitionCandidates,
@@ -965,11 +977,7 @@ function handleRevealHiddenText(textlineId: string, indices: Array<number | unde
   const hidden = (textlines.value.find(tl => tl.id === textlineId)?.hiddenTextContentVariants ?? [])
     .filter(te => indices.includes(te.index))
   if (hidden.length === 0) return
-  sessionStore.updateTextViewSettings(current => revealTextVariants(
-    current,
-    hidden,
-    index => variantRole(index) === 'nonAssigned'
-  ))
+  sessionStore.updateTextViewSettings(current => revealTextVariants(current, hidden))
 }
 
 const dictionaryTokensOnPage = computed(() => {
@@ -1046,6 +1054,13 @@ const totalTextlineCount = computed(() => {
   return polygons.filter(p => p.type === PolygonType.TEXTLINE).length
 })
 
+const textlineCommentsById = computed(() => {
+  void textlines.value
+  const canvasId = effectiveCanvasId.value
+  if (!canvasId || !commentQueryModel.value.trim()) return new Map<string, string[]>()
+  return collectTextlineComments(getEditorSession(canvasId)?.document.value?.page?.regions)
+})
+
 const displayTextlines = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   let items = textlines.value.filter(line => matchesTextlineFilters(line, {
@@ -1054,6 +1069,10 @@ const displayTextlines = computed(() => {
     diff: diffFilter.value
   }, gtIndexModel.value))
 
+  if (commentQueryModel.value.trim()) {
+    const commentsById = textlineCommentsById.value
+    items = items.filter(tl => matchesCommentQuery(commentsById.get(tl.id), commentQueryModel.value))
+  }
   if (additionalFilters.value.includes('empty')) {
     items = items.filter(tl => !tl.hasAnyText)
   }
@@ -1072,7 +1091,7 @@ const displayTextlines = computed(() => {
     items = items.filter((tl) => {
       if (tl.id.toLowerCase().includes(q)) return true
       if ((tl.label ?? '').toLowerCase().includes(q)) return true
-      return tl.textContentVariants.some(te => te.text.toLowerCase().includes(q))
+      return [...tl.textContentVariants, ...tl.hiddenTextContentVariants].some(te => te.text.toLowerCase().includes(q))
     })
   }
 
@@ -1237,6 +1256,7 @@ const additionalFilterItems = computed(() => [
 function resetLineFilters(): void {
   gtFilterModel.value = 'all'
   commentsFilter.value = 'all'
+  commentQueryModel.value = ''
   confidenceRangeModel.value = [0, 1]
   selectedIndicesModel.value = []
   filterUnindexedModel.value = false
@@ -1263,6 +1283,7 @@ const hasCollapsedRegions = computed(() => {
 const activeLocalFilterCount = computed(() => [
   gtFilterModel.value !== 'all',
   commentsFilter.value !== 'all',
+  commentQueryModel.value.trim().length > 0,
   diffFilter.value !== 'all',
   hasConfidenceFilter(confidenceRangeModel.value),
   selectedIndicesModel.value.length > 0 || filterUnindexedModel.value
@@ -1386,6 +1407,26 @@ const sectionMenuItems = computed(() => {
                     icon="i-lucide-message-square-text"
                     :items="commentsFilterItems"
                   />
+                  <UInput
+                    v-model="commentQueryModel"
+                    placeholder="Comment contains…"
+                    icon="i-lucide-search"
+                    size="sm"
+                    class="w-full"
+                    aria-label="Comment contains"
+                    :ui="{ trailing: 'pe-1' }"
+                  >
+                    <template v-if="commentQueryModel" #trailing>
+                      <UButton
+                        color="neutral"
+                        variant="link"
+                        size="xs"
+                        icon="i-lucide-x"
+                        aria-label="Clear comment text filter"
+                        @click="commentQueryModel = ''"
+                      />
+                    </template>
+                  </UInput>
                   <EditorTextLineFilterOptions
                     v-model="diffFilter"
                     label="Diff"
@@ -1485,7 +1526,7 @@ const sectionMenuItems = computed(() => {
           v-for="region in regionMeta"
           :key="region.id"
         >
-          <template v-if="!searchQuery || (textlinesByRegion.get(region.id)?.length ?? 0) > 0">
+          <template v-if="!hidesEmptyRegions || (textlinesByRegion.get(region.id)?.length ?? 0) > 0">
             <button
               v-if="!focusMode"
               type="button"

@@ -91,19 +91,16 @@ export type VariantVisibilitySettings = {
   selectedIndices: number[]
   filterUnindexed: boolean
   confidenceRange: [number, number]
-  showNonAssignedIndices: boolean
 }
 
 export function revealTextVariants<S extends VariantVisibilitySettings>(
   settings: S,
-  variants: TextVariantLike[],
-  isNonAssigned: (index: number | undefined) => boolean
+  variants: TextVariantLike[]
 ): S {
   const state = createVariantFilterState(settings)
   const selectedIndices = new Set(settings.selectedIndices)
   let filterUnindexed = settings.filterUnindexed
   let confidenceRange = settings.confidenceRange
-  let showNonAssignedIndices = settings.showNonAssignedIndices
 
   for (const variant of variants) {
     if (state.hasIndexFilter && !matchesVariantFilter(variant, { ...state, hasConfidenceFilter: false })) {
@@ -116,16 +113,12 @@ export function revealTextVariants<S extends VariantVisibilitySettings>(
     if (state.hasConfidenceFilter && !matchesVariantFilter(variant, { ...state, hasIndexFilter: false })) {
       confidenceRange = [CONFIDENCE_MIN, CONFIDENCE_MAX]
     }
-    if (isNonAssigned(variant.index)) {
-      showNonAssignedIndices = true
-    }
   }
 
   return {
     ...settings,
     selectedIndices: [...selectedIndices].sort((a, b) => a - b),
     filterUnindexed,
-    confidenceRange,
-    showNonAssignedIndices
+    confidenceRange
   }
 }

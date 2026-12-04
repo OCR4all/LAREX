@@ -417,9 +417,9 @@ public class CodecService {
             if (pageScope.pageIds().isEmpty()) {
                 textRows = List.of();
             } else if (pageScope.allPagesSelected()) {
-                textRows = pageTextContentRepository.findByProjectId(projectId);
+                textRows = pageTextContentRepository.findTextByProjectId(projectId);
             } else {
-                textRows = pageTextContentRepository.findByProjectIdAndPageIds(projectId, new ArrayList<>(pageScope.pageIds()));
+                textRows = pageTextContentRepository.findTextByProjectIdAndPageIds(projectId, new ArrayList<>(pageScope.pageIds()));
             }
 
             CharacterExtractionResult extraction = extractCharacters(textRows, variantSelection, includeWhitespace);

@@ -206,11 +206,11 @@ public class PageFilterIndexService {
                 confidenceDedupKeys
             );
         }
-        indexCommentValue(page, pageDto.metadata() != null ? pageDto.metadata().comments() : null, textContents);
-        indexAlternativeImageComments(page, pageDto.alternativeImages(), textContents);
-        indexLabelsComments(page, pageDto.labels(), textContents);
+        indexCommentValue(page, PageTextContent.Anchor.page(), pageDto.metadata() != null ? pageDto.metadata().comments() : null, textContents);
+        indexAlternativeImageComments(page, PageTextContent.Anchor.page(), pageDto.alternativeImages(), textContents);
+        indexLabelsComments(page, PageTextContent.Anchor.page(), pageDto.labels(), textContents);
         indexReadingOrderComments(page, pageDto.readingOrder(), textContents);
-        indexRelationsComments(page, pageDto.relations(), textContents);
+        indexRelationsComments(page, PageTextContent.Anchor.page(), pageDto.relations(), textContents);
 
         if (pageDto.regions() != null) {
             for (RegionDto region : pageDto.regions()) {
@@ -330,6 +330,17 @@ public class PageFilterIndexService {
         log.info("Global index rebuild complete. Success: {}, Failed: {}", successCount, failCount);
     }
 
+    @Async
+    public void rebuildLegacyTextIndex() {
+        List<String> pageIds = textContentRepository.findPageIdsWithLegacyRows();
+        if (pageIds.isEmpty()) {
+            return;
+        }
+        log.info("Reindexing {} pages whose text index predates element details", pageIds.size());
+        RebuildCounts counts = rebuildPages(pageIds);
+        log.info("Text index upgrade complete. Success: {}, Failed: {}", counts.success(), counts.failed());
+    }
+
     /**
      * Indexes pages in short transactions of {@link #REBUILD_BATCH_SIZE} pages, so large projects
      * do not keep every page and its parsed annotation in one persistence context.
@@ -374,151 +385,61 @@ public class PageFilterIndexService {
     // ============================================================================
 
     /**
-     * Filter pages by multiple criteria with global AND/OR logic.
-     */
-    public Set<String> filterPages(
-            String projectId,
-            String textContent,
-            List<String> labelIds,
-            String labelOperator,
-            List<String> tags,
-            String tagOperator,
-            Double confidenceMin,
-            Double confidenceMax,
-            List<String> confidenceElementTypes,
-            Boolean hasComments) {
-
-        return filterPages(
-            projectId,
-            textContent,
-            labelIds,
-            labelOperator,
-            tags,
-            tagOperator,
-            confidenceMin,
-            confidenceMax,
-            confidenceElementTypes,
-            hasComments,
-            null,
-            null,
-            null,
-            false,
-            Collections.emptySet(),
-            Collections.emptyList(),
-            labelOperator
-        );
-    }
-
-    /**
      * Unified builder evaluation. Every non-empty criterion is one group participating in the
      * same global AND/OR operation; each XML attribute predicate is its own group.
      */
     public Set<String> filterPages(
             String projectId,
-            String textContent,
-            List<String> labelIds,
-            String labelOperator,
-            List<String> tags,
-            String tagOperator,
-            Double confidenceMin,
-            Double confidenceMax,
-            List<String> confidenceElementTypes,
-            Boolean hasComments,
-            String commentText,
-            List<String> workflowStates,
-            String annotationPresence,
-            Boolean onlyWithOpenSubtasks,
+            PageFilterCriteria criteria,
             Set<String> openSubtaskPageIds,
-            List<XmlAttributePredicate> xmlAttributeFilters,
-            String filterOperator) {
-        return filterPages(
-            projectId,
-            textContent,
-            labelIds,
-            labelOperator,
-            tags,
-            tagOperator,
-            confidenceMin,
-            confidenceMax,
-            confidenceElementTypes,
-            hasComments,
-            commentText,
-            workflowStates,
-            null,
-            annotationPresence,
-            onlyWithOpenSubtasks,
-            openSubtaskPageIds,
-            xmlAttributeFilters,
-            false,
-            null,
-            Set.of(),
-            filterOperator
-        );
-    }
-
-    public Set<String> filterPages(
-            String projectId,
-            String textContent,
-            List<String> labelIds,
-            String labelOperator,
-            List<String> tags,
-            String tagOperator,
-            Double confidenceMin,
-            Double confidenceMax,
-            List<String> confidenceElementTypes,
-            Boolean hasComments,
-            String commentText,
-            List<String> workflowStates,
-            Boolean changesRequested,
-            String annotationPresence,
-            Boolean onlyWithOpenSubtasks,
-            Set<String> openSubtaskPageIds,
-            List<XmlAttributePredicate> xmlAttributeFilters,
-            boolean hasTextMismatch,
-            List<Page> accessiblePages,
-            Set<String> negatedFilters,
-            String filterOperator) {
+            List<Page> accessiblePages) {
 
         List<FilterGroup> activeFilterGroups = new ArrayList<>();
 
-        if (textContent != null && !textContent.trim().isEmpty()) {
+        if (criteria.textContent() != null && !criteria.textContent().trim().isEmpty()) {
             activeFilterGroups.add(new FilterGroup(new HashSet<>(
-                textContentRepository.findPageIdsByProjectIdAndTextContentContaining(projectId, textContent.trim())
-            ), negatedFilters.contains("textContent")));
+                textContentRepository.findPageIdsByProjectIdAndTextContentContaining(projectId, criteria.textContent().trim())
+            ), criteria.isNegated("textContent")));
         }
 
-        if (labelIds != null && !labelIds.isEmpty()) {
+        if (criteria.textQuery() != null && !criteria.textQuery().isBlank()) {
+            activeFilterGroups.add(new FilterGroup(new HashSet<>(
+                textContentRepository.findPageIdsByProjectIdAndTextQuery(projectId, criteria.textQuery().trim())
+            ), criteria.isNegated("textSearch")));
+        }
+
+        if (criteria.labelIds() != null && !criteria.labelIds().isEmpty()) {
             Set<String> labelMatches;
-            if ("and".equalsIgnoreCase(labelOperator)) {
+            if (criteria.matchAll()) {
                 labelMatches = new HashSet<>(
-                    labelIndexRepository.findPageIdsByProjectIdAndAllLabelIds(projectId, labelIds, labelIds.size())
+                    labelIndexRepository.findPageIdsByProjectIdAndAllLabelIds(projectId, criteria.labelIds(), criteria.labelIds().size())
                 );
             } else {
                 labelMatches = new HashSet<>(
-                    labelIndexRepository.findPageIdsByProjectIdAndLabelIdsIn(projectId, labelIds)
+                    labelIndexRepository.findPageIdsByProjectIdAndLabelIdsIn(projectId, criteria.labelIds())
                 );
             }
-            activeFilterGroups.add(new FilterGroup(labelMatches, negatedFilters.contains("labels")));
+            activeFilterGroups.add(new FilterGroup(labelMatches, criteria.isNegated("labels")));
         }
 
-        if (tags != null && !tags.isEmpty()) {
-            activeFilterGroups.add(new FilterGroup(findTagMatches(projectId, tags, tagOperator), negatedFilters.contains("tags")));
+        if (criteria.tags() != null && !criteria.tags().isEmpty()) {
+            activeFilterGroups.add(new FilterGroup(findTagMatches(projectId, criteria.tags(), criteria.matchAll()), criteria.isNegated("tags")));
         }
 
-        boolean hasConfidenceFilter = confidenceMin != null
-            || confidenceMax != null
-            || (confidenceElementTypes != null && !confidenceElementTypes.isEmpty());
+        boolean hasConfidenceFilter = criteria.confidenceMin() != null
+            || criteria.confidenceMax() != null
+            || (criteria.confidenceElementTypes() != null && !criteria.confidenceElementTypes().isEmpty());
 
         if (hasConfidenceFilter) {
-            double min = clamp01(confidenceMin != null ? confidenceMin : DEFAULT_CONFIDENCE_MIN);
-            double max = clamp01(confidenceMax != null ? confidenceMax : DEFAULT_CONFIDENCE_MAX);
+            double min = clamp01(criteria.confidenceMin() != null ? criteria.confidenceMin() : DEFAULT_CONFIDENCE_MIN);
+            double max = clamp01(criteria.confidenceMax() != null ? criteria.confidenceMax() : DEFAULT_CONFIDENCE_MAX);
             if (min > max) {
                 double tmp = min;
                 min = max;
                 max = tmp;
             }
 
-            List<PageConfidenceIndex.ElementType> elementTypes = parseConfidenceElementTypes(confidenceElementTypes);
+            List<PageConfidenceIndex.ElementType> elementTypes = parseConfidenceElementTypes(criteria.confidenceElementTypes());
             Set<String> confidenceMatches = elementTypes.isEmpty()
                 ? Collections.emptySet()
                 : new HashSet<>(
@@ -529,58 +450,56 @@ public class PageFilterIndexService {
                         elementTypes
                     )
                 );
-            activeFilterGroups.add(new FilterGroup(confidenceMatches, negatedFilters.contains("confidence")));
+            activeFilterGroups.add(new FilterGroup(confidenceMatches, criteria.isNegated("confidence")));
         }
 
-        if (commentText != null && !commentText.trim().isEmpty()) {
+        if (criteria.commentText() != null && !criteria.commentText().trim().isEmpty()) {
             activeFilterGroups.add(new FilterGroup(new HashSet<>(
-                textContentRepository.findPageIdsByProjectIdAndCommentContaining(projectId, commentText.trim())
-            ), negatedFilters.contains("comments")));
-        } else if (Boolean.TRUE.equals(hasComments)) {
+                textContentRepository.findPageIdsByProjectIdAndCommentContaining(projectId, criteria.commentText().trim())
+            ), criteria.isNegated("comments")));
+        } else if (Boolean.TRUE.equals(criteria.hasComments())) {
             activeFilterGroups.add(new FilterGroup(new HashSet<>(
                 textContentRepository.findPageIdsByProjectIdWithComments(projectId)
-            ), negatedFilters.contains("comments")));
+            ), criteria.isNegated("comments")));
         }
 
-        Set<Page.WorkflowState> parsedWorkflowStates = parseWorkflowStates(workflowStates);
+        Set<Page.WorkflowState> parsedWorkflowStates = parseWorkflowStates(criteria.workflowStates());
         if (!parsedWorkflowStates.isEmpty()) {
             activeFilterGroups.add(new FilterGroup(new HashSet<>(
                 pageRepository.findIdsByProjectIdAndWorkflowStateIn(projectId, parsedWorkflowStates)
-            ), negatedFilters.contains("workflowStates")));
+            ), criteria.isNegated("workflowStates")));
         }
 
-        if (Boolean.TRUE.equals(changesRequested)) {
+        if (Boolean.TRUE.equals(criteria.changesRequested())) {
             activeFilterGroups.add(new FilterGroup(
                 new HashSet<>(pageRepository.findIdsByProjectIdAndChangesRequestedTrue(projectId)),
-                negatedFilters.contains("changesRequested")
+                criteria.isNegated("changesRequested")
             ));
         }
 
-        boolean withoutXml = "without_xml".equals(annotationPresence);
-        if (withoutXml || "with_xml".equals(annotationPresence)) {
+        boolean withoutXml = "without_xml".equals(criteria.annotationPresence());
+        if (withoutXml || "with_xml".equals(criteria.annotationPresence())) {
             activeFilterGroups.add(new FilterGroup(new HashSet<>(pageXmlRepository.findPageIdsByProjectId(projectId)),
-                withoutXml != negatedFilters.contains("annotationPresence")));
+                withoutXml != criteria.isNegated("annotationPresence")));
         }
 
-        if (Boolean.TRUE.equals(onlyWithOpenSubtasks)) {
+        if (Boolean.TRUE.equals(criteria.onlyWithOpenSubtasks())) {
             activeFilterGroups.add(new FilterGroup(openSubtaskPageIds == null
                 ? Collections.emptySet()
-                : openSubtaskPageIds, negatedFilters.contains("openSubtasks")));
+                : openSubtaskPageIds, criteria.isNegated("openSubtasks")));
         }
 
-        if (xmlAttributeFilters != null) {
-            for (XmlAttributePredicate predicate : xmlAttributeFilters) {
-                FilterGroup group = findXmlAttributeGroup(projectId, predicate);
-                if (group != null) {
-                    activeFilterGroups.add(group);
-                }
+        for (XmlAttributePredicate predicate : criteria.xmlAttributeFilters()) {
+            FilterGroup group = findXmlAttributeGroup(projectId, predicate);
+            if (group != null) {
+                activeFilterGroups.add(group);
             }
         }
 
-        boolean useOr = "or".equalsIgnoreCase(filterOperator);
-        if (hasTextMismatch) {
+        boolean useOr = !criteria.matchAll();
+        if (criteria.hasTextMismatch()) {
             activeFilterGroups.add(new FilterGroup(findTextMismatchPages(accessiblePages, activeFilterGroups, useOr),
-                negatedFilters.contains("textMismatch")));
+                criteria.isNegated("textMismatch")));
         }
 
         if (activeFilterGroups.isEmpty()) {
@@ -820,6 +739,7 @@ public class PageFilterIndexService {
         }
 
         String regionId = firstNonBlank(region.id(), parentRegionId, "region");
+        PageTextContent.Anchor regionAnchor = new PageTextContent.Anchor(null, regionId, PageTextContent.ElementKind.REGION, regionId);
         String regionKind = region.kind() != null ? region.kind().name() : null;
 
         addConfidenceEntry(
@@ -851,10 +771,10 @@ public class PageFilterIndexService {
         }
 
         addCoordsConfidence(page, regionId, region.coords(), confidenceIndices, confidenceDedupKeys);
-        indexCommentValue(page, region.comments(), textContents);
-        indexAlternativeImageComments(page, region.alternativeImages(), textContents);
-        indexLabelsComments(page, region.labels(), textContents);
-        indexTextContentVariants(page, region.textContentVariants(), null, regionId, textContents, confidenceIndices, confidenceDedupKeys, regionId);
+        indexCommentValue(page, regionAnchor, region.comments(), textContents);
+        indexAlternativeImageComments(page, regionAnchor, region.alternativeImages(), textContents);
+        indexLabelsComments(page, regionAnchor, region.labels(), textContents);
+        indexTextContentVariants(page, region.textContentVariants(), regionAnchor, textContents, confidenceIndices, confidenceDedupKeys, regionId);
 
         if (region.textLines() != null) {
             for (TextLineDto textLine : region.textLines()) {
@@ -901,6 +821,7 @@ public class PageFilterIndexService {
         }
 
         String textLineId = firstNonBlank(textLine.id(), "textline");
+        PageTextContent.Anchor lineAnchor = new PageTextContent.Anchor(textLineId, regionId, PageTextContent.ElementKind.LINE, textLineId);
 
         addConfidenceEntry(
             page,
@@ -941,15 +862,14 @@ public class PageFilterIndexService {
 
         addCoordsConfidence(page, textLineId, textLine.coords(), confidenceIndices, confidenceDedupKeys);
         addBaselineConfidence(page, textLineId, textLine.baseline(), confidenceIndices, confidenceDedupKeys);
-        indexCommentValue(page, textLine.comments(), textContents);
-        indexAlternativeImageComments(page, textLine.alternativeImages(), textContents);
-        indexLabelsComments(page, textLine.labels(), textContents);
+        indexCommentValue(page, lineAnchor, textLine.comments(), textContents);
+        indexAlternativeImageComments(page, lineAnchor, textLine.alternativeImages(), textContents);
+        indexLabelsComments(page, lineAnchor, textLine.labels(), textContents);
 
         indexTextContentVariants(
             page,
             textLine.textContentVariants(),
-            textLineId,
-            regionId,
+            lineAnchor,
             textContents,
             confidenceIndices,
             confidenceDedupKeys,
@@ -984,6 +904,7 @@ public class PageFilterIndexService {
         }
 
         String wordId = firstNonBlank(word.id(), textLineId, "word");
+        PageTextContent.Anchor wordAnchor = new PageTextContent.Anchor(textLineId, regionId, PageTextContent.ElementKind.WORD, wordId);
         addConfidenceEntry(
             page,
             PageConfidenceIndex.ElementType.PAGE,
@@ -993,15 +914,14 @@ public class PageFilterIndexService {
             confidenceDedupKeys
         );
         addCoordsConfidence(page, wordId, word.coords(), confidenceIndices, confidenceDedupKeys);
-        indexCommentValue(page, word.comments(), textContents);
-        indexAlternativeImageComments(page, word.alternativeImages(), textContents);
-        indexLabelsComments(page, word.labels(), textContents);
+        indexCommentValue(page, wordAnchor, word.comments(), textContents);
+        indexAlternativeImageComments(page, wordAnchor, word.alternativeImages(), textContents);
+        indexLabelsComments(page, wordAnchor, word.labels(), textContents);
 
         indexTextContentVariants(
             page,
             word.textContentVariants(),
-            textLineId,
-            regionId,
+            wordAnchor,
             textContents,
             confidenceIndices,
             confidenceDedupKeys,
@@ -1036,6 +956,7 @@ public class PageFilterIndexService {
         }
 
         String glyphId = firstNonBlank(glyph.id(), textLineId, "glyph");
+        PageTextContent.Anchor glyphAnchor = new PageTextContent.Anchor(textLineId, regionId, PageTextContent.ElementKind.GLYPH, glyphId);
         addConfidenceEntry(
             page,
             PageConfidenceIndex.ElementType.PAGE,
@@ -1045,16 +966,15 @@ public class PageFilterIndexService {
             confidenceDedupKeys
         );
         addCoordsConfidence(page, glyphId, glyph.coords(), confidenceIndices, confidenceDedupKeys);
-        indexCommentValue(page, glyph.comments(), textContents);
-        indexAlternativeImageComments(page, glyph.alternativeImages(), textContents);
-        indexLabelsComments(page, glyph.labels(), textContents);
-        indexGraphemeComments(page, glyph.graphemes(), textContents);
+        indexCommentValue(page, glyphAnchor, glyph.comments(), textContents);
+        indexAlternativeImageComments(page, glyphAnchor, glyph.alternativeImages(), textContents);
+        indexLabelsComments(page, glyphAnchor, glyph.labels(), textContents);
+        indexGraphemeComments(page, glyphAnchor, glyph.graphemes(), textContents);
 
         indexTextContentVariants(
             page,
             glyph.textContentVariants(),
-            textLineId,
-            regionId,
+            glyphAnchor,
             textContents,
             confidenceIndices,
             confidenceDedupKeys,
@@ -1065,8 +985,7 @@ public class PageFilterIndexService {
     private void indexTextContentVariants(
             Page page,
             List<TextContentVariantDto> variants,
-            String textLineId,
-            String regionId,
+            PageTextContent.Anchor anchor,
             List<PageTextContent> textContents,
             List<PageConfidenceIndex> confidenceIndices,
             Set<String> confidenceDedupKeys,
@@ -1082,16 +1001,16 @@ public class PageFilterIndexService {
             }
 
             if (variant.unicode() != null && !variant.unicode().isBlank()) {
-                textContents.add(new PageTextContent(
+                textContents.add(PageTextContent.text(
                     page,
-                    textLineId,
-                    regionId,
+                    anchor,
                     variant.unicode(),
-                    variant.index()
+                    variant.index(),
+                    validConfidence(variant.confidence())
                 ));
             }
 
-            indexCommentValue(page, variant.comments(), textContents);
+            indexCommentValue(page, anchor, variant.comments(), textContents);
 
             addConfidenceEntry(
                 page,
@@ -1183,35 +1102,35 @@ public class PageFilterIndexService {
         confidenceIndices.add(new PageConfidenceIndex(page, elementType, normalizedElementId, confidence));
     }
 
-    private void indexCommentValue(Page page, String comment, List<PageTextContent> textContents) {
+    private void indexCommentValue(Page page, PageTextContent.Anchor anchor, String comment, List<PageTextContent> textContents) {
         String normalizedComment = blankToNull(comment);
         if (normalizedComment == null) {
             return;
         }
-        textContents.add(new PageTextContent(page, null, null, normalizedComment, null, true));
+        textContents.add(PageTextContent.comment(page, anchor, normalizedComment));
     }
 
-    private void indexAlternativeImageComments(Page page, List<AlternativeImageDto> alternativeImages, List<PageTextContent> textContents) {
+    private void indexAlternativeImageComments(Page page, PageTextContent.Anchor anchor, List<AlternativeImageDto> alternativeImages, List<PageTextContent> textContents) {
         if (alternativeImages == null || alternativeImages.isEmpty()) {
             return;
         }
         for (AlternativeImageDto image : alternativeImages) {
             if (image == null) continue;
-            indexCommentValue(page, image.comments(), textContents);
+            indexCommentValue(page, anchor, image.comments(), textContents);
         }
     }
 
-    private void indexLabelsComments(Page page, List<LabelsDto> labels, List<PageTextContent> textContents) {
+    private void indexLabelsComments(Page page, PageTextContent.Anchor anchor, List<LabelsDto> labels, List<PageTextContent> textContents) {
         if (labels == null || labels.isEmpty()) {
             return;
         }
         for (LabelsDto group : labels) {
             if (group == null) continue;
-            indexCommentValue(page, group.comments(), textContents);
+            indexCommentValue(page, anchor, group.comments(), textContents);
             if (group.labels() == null || group.labels().isEmpty()) continue;
             for (LabelDto label : group.labels()) {
                 if (label == null) continue;
-                indexCommentValue(page, label.comments(), textContents);
+                indexCommentValue(page, anchor, label.comments(), textContents);
             }
         }
     }
@@ -1231,8 +1150,8 @@ public class PageFilterIndexService {
             return;
         }
 
-        indexCommentValue(page, group.comments(), textContents);
-        indexLabelsComments(page, group.labels(), textContents);
+        indexCommentValue(page, PageTextContent.Anchor.page(), group.comments(), textContents);
+        indexLabelsComments(page, PageTextContent.Anchor.page(), group.labels(), textContents);
 
         List<ReadingOrderDto.GroupMemberDto> members = group.members();
         if (members == null || members.isEmpty()) {
@@ -1245,41 +1164,41 @@ public class PageFilterIndexService {
         }
     }
 
-    private void indexRelationsComments(Page page, RelationsDto relations, List<PageTextContent> textContents) {
+    private void indexRelationsComments(Page page, PageTextContent.Anchor anchor, RelationsDto relations, List<PageTextContent> textContents) {
         if (relations == null || relations.relations() == null || relations.relations().isEmpty()) {
             return;
         }
         for (RelationDto relation : relations.relations()) {
             if (relation == null) continue;
-            indexCommentValue(page, relation.comments(), textContents);
-            indexLabelsComments(page, relation.labels(), textContents);
+            indexCommentValue(page, anchor, relation.comments(), textContents);
+            indexLabelsComments(page, anchor, relation.labels(), textContents);
         }
     }
 
-    private void indexGraphemeComments(Page page, GraphemesDto graphemes, List<PageTextContent> textContents) {
+    private void indexGraphemeComments(Page page, PageTextContent.Anchor anchor, GraphemesDto graphemes, List<PageTextContent> textContents) {
         if (graphemes == null || graphemes.elements() == null || graphemes.elements().isEmpty()) {
             return;
         }
         for (GraphemeElementDto element : graphemes.elements()) {
-            indexGraphemeElementComments(page, element, textContents);
+            indexGraphemeElementComments(page, anchor, element, textContents);
         }
     }
 
-    private void indexGraphemeElementComments(Page page, GraphemeElementDto element, List<PageTextContent> textContents) {
+    private void indexGraphemeElementComments(Page page, PageTextContent.Anchor anchor, GraphemeElementDto element, List<PageTextContent> textContents) {
         if (element == null) {
             return;
         }
-        indexCommentValue(page, element.comments(), textContents);
-        indexLabelsComments(page, element.labels(), textContents);
+        indexCommentValue(page, anchor, element.comments(), textContents);
+        indexLabelsComments(page, anchor, element.labels(), textContents);
         if (element.textContentVariants() != null) {
             for (TextContentVariantDto variant : element.textContentVariants()) {
                 if (variant == null) continue;
-                indexCommentValue(page, variant.comments(), textContents);
+                indexCommentValue(page, anchor, variant.comments(), textContents);
             }
         }
         if (element.members() != null) {
             for (GraphemeElementDto member : element.members()) {
-                indexGraphemeElementComments(page, member, textContents);
+                indexGraphemeElementComments(page, anchor, member, textContents);
             }
         }
     }
@@ -1357,7 +1276,7 @@ public class PageFilterIndexService {
         return new FilterGroup(positiveMatches, operator.startsWith("not_") != predicate.negated());
     }
 
-    private Set<String> findTagMatches(String projectId, List<String> tags, String tagOperator) {
+    private Set<String> findTagMatches(String projectId, List<String> tags, boolean matchAll) {
         List<Page> pages = pageRepository.findByProjectId(projectId);
         Set<String> matches = new HashSet<>();
 
@@ -1367,14 +1286,7 @@ public class PageFilterIndexService {
                 continue;
             }
 
-            boolean isMatch;
-            if ("and".equalsIgnoreCase(tagOperator)) {
-                isMatch = pageTags.containsAll(tags);
-            } else {
-                isMatch = tags.stream().anyMatch(pageTags::contains);
-            }
-
-            if (isMatch) {
+            if (matchAll ? pageTags.containsAll(tags) : tags.stream().anyMatch(pageTags::contains)) {
                 matches.add(page.getId());
             }
         }
@@ -1531,6 +1443,10 @@ public class PageFilterIndexService {
             }
         }
         return null;
+    }
+
+    private static Double validConfidence(Double confidence) {
+        return confidence != null && Double.isFinite(confidence) && confidence >= 0.0 && confidence <= 1.0 ? confidence : null;
     }
 
     private static double clamp01(double value) {

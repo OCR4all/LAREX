@@ -1,4 +1,5 @@
 import type { WorkspaceTextSearchHit, WorkspaceTextSearchResponse } from '@/types/search'
+import { textIndexLabel } from '@/utils/text-search'
 
 type GlobalSearchItem = {
   id: string
@@ -165,7 +166,7 @@ export function useGlobalSearch(options?: { onSelectResult?: () => void }) {
         wsId ? $fetch<DictionarySearchResult[]>(`/api/workspaces/${wsId}/dictionaries?search=${encodeURIComponent(q)}`, { signal: abortController.signal }).catch(() => []) : Promise.resolve([]),
         wsId ? getVirtualKeyboards(wsId, abortController.signal) : Promise.resolve([]),
         wsId
-          ? $fetch<WorkspaceTextSearchResponse>(`/api/search/workspace/${wsId}/text?q=${encodeURIComponent(q)}&limit=5&offset=0&view=hits&match=auto`, { signal: abortController.signal }).catch(() => null)
+          ? $fetch<WorkspaceTextSearchResponse>(`/api/search/workspace/${wsId}/text`, { method: 'POST', body: { q, limit: 5, offset: 0, match: 'auto' }, signal: abortController.signal }).catch(() => null)
           : Promise.resolve(null)
       ])
 
@@ -301,7 +302,7 @@ export function useGlobalSearch(options?: { onSelectResult?: () => void }) {
     const textHits = rawResults.value.textHits.map(hit => ({
       id: `text-hit-${hit.projectId}-${hit.pageId}-${hit.textLineId || hit.regionId || 'page'}`,
       label: hit.pageName,
-      suffix: hit.projectName,
+      suffix: [hit.projectName, ...hit.matchedIndices.map(textIndexLabel)].join(' · '),
       description: stripHtml(hit.snippetHtml),
       icon: 'i-lucide-search',
       onSelect: wrapSelect(() => {
@@ -324,7 +325,7 @@ export function useGlobalSearch(options?: { onSelectResult?: () => void }) {
         description: 'Open the full workspace text search results page',
         icon: 'i-lucide-arrow-right',
         onSelect: wrapSelect(() => {
-          void navigateTo(`/search?q=${encodeURIComponent(q)}&view=hits`)
+          void navigateTo(`/search?q=${encodeURIComponent(q)}`)
         })
       })
     }

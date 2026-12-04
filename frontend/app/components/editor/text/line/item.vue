@@ -140,6 +140,7 @@ const emit = defineEmits<{
 const overlay = useOverlay()
 const confirmModal = overlay.create(LazyUiConfirmModal)
 const workspaceStore = useWorkspaceStore()
+const editorUiStore = useEditorUiStore()
 const {
   ensureTokenResults,
   hasSuggestionsLoaded,
@@ -451,7 +452,9 @@ const visibleTextContentVariantsWithDiff = computed(() => {
 
 const hiddenTextIndices = computed(() => {
   const indices = getHiddenTextVariantIndices(editableTextContentVariants.value, props.textline.textContentVariants)
-  return props.focusMode ? indices.filter(index => variantRole(index) !== 'nonAssigned') : indices
+  return props.focusMode || editorUiStore.textViewHideNonAssignedIndices
+    ? indices.filter(index => variantRole(index) !== 'nonAssigned')
+    : indices
 })
 
 const boundingBox = computed(() => {
@@ -1411,7 +1414,7 @@ onBeforeUnmount(() => {
                         props.focusMode ? 'min-h-7' : 'min-h-9',
                         variantRole(textEquiv.index) === 'gt' && 'textline-textarea--gt border-emerald-200',
                         variantRole(textEquiv.index) === 'recognition' && 'textline-textarea--recognition',
-                        variantRole(textEquiv.index) === 'nonAssigned' && 'textline-textarea--non-assigned border-rose-200/70 text-muted',
+                        variantRole(textEquiv.index) === 'nonAssigned' && 'textline-textarea--non-assigned border-dashed text-dimmed',
                         hasHighlight(textEquiv.text) && ['textline-textarea--has-highlight', highlightShellClass(textEquiv.index, textEquiv.text)]
                       ]"
                       @click.stop
@@ -1795,7 +1798,9 @@ onBeforeUnmount(() => {
 }
 
 .textline-textarea.textline-textarea--non-assigned :deep(textarea) {
-  background-color: rgb(254 242 242 / 0.9);
+  background-color: transparent;
+  border-style: dashed;
+  opacity: 0.75;
 }
 
 .textline-textarea-highlight-layer {

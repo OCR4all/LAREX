@@ -67,7 +67,7 @@ class NormalizationProfileServicePagedPreviewTest {
         project.setName("Project");
         when(projectRepository.findByIdAndLibraryWorkspaceId(PROJECT_ID, WORKSPACE_ID)).thenReturn(Optional.of(project));
         when(pageRepository.findIdsByProjectIdOrderByName(PROJECT_ID)).thenReturn(List.of("p1", "p2", "p3"));
-        when(pageTextContentRepository.findByProjectIdAndPageIds(eq(PROJECT_ID), anyList())).thenAnswer(invocation -> {
+        when(pageTextContentRepository.findTextByProjectIdAndPageIds(eq(PROJECT_ID), anyList())).thenAnswer(invocation -> {
             List<String> pageIds = invocation.getArgument(1);
             List<PageTextContent> rows = new ArrayList<>();
             for (String pageId : pageIds.reversed()) {
@@ -102,7 +102,7 @@ class NormalizationProfileServicePagedPreviewTest {
         second.setName("Second");
         when(projectRepository.findByIdAndLibraryWorkspaceId("second", WORKSPACE_ID)).thenReturn(Optional.of(second));
         when(pageRepository.findIdsByProjectIdOrderByName("second")).thenReturn(List.of("s1", "s2"));
-        when(pageTextContentRepository.findByProjectIdAndPageIds(eq("second"), anyList())).thenAnswer(invocation -> {
+        when(pageTextContentRepository.findTextByProjectIdAndPageIds(eq("second"), anyList())).thenAnswer(invocation -> {
             List<String> pageIds = invocation.getArgument(1);
             return pageIds.stream().map(pageId -> row(pageId, second)).toList();
         });
@@ -118,13 +118,13 @@ class NormalizationProfileServicePagedPreviewTest {
 
     @Test
     void scansEverythingWithoutAPageLimit() {
-        when(pageTextContentRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(row("p1"), row("p2"), row("p3")));
+        when(pageTextContentRepository.findTextByProjectId(PROJECT_ID)).thenReturn(List.of(row("p1"), row("p2"), row("p3")));
 
         NormalizationProfileDto.NormalizeSourcesResponse response = preview(null, null);
 
         assertEquals(List.of("p1", "p2", "p3"), previewPageIds(response));
         assertNull(response.nextPageOffset());
-        verify(pageTextContentRepository, never()).findByProjectIdAndPageIds(eq(PROJECT_ID), anyList());
+        verify(pageTextContentRepository, never()).findTextByProjectIdAndPageIds(eq(PROJECT_ID), anyList());
     }
 
     private NormalizationProfileDto.NormalizeSourcesResponse preview(Integer pageOffset, Integer pageLimit) {

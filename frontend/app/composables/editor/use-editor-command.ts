@@ -1020,6 +1020,14 @@ export function useEditorCommand(
     contextMenuVisible.value = true
   }
 
+  function commentMenuItem(polygon: RenderablePolygon): ContextMenuItem {
+    return {
+      id: 'edit-comment',
+      label: polygon.comments?.trim() ? 'Edit comment' : 'Add comment',
+      icon: 'i-lucide-message-square'
+    }
+  }
+
   function showContextMenuForPolygon(event: MouseEvent, polygon: RenderablePolygon): void {
     const selection = getPolygonSelectionContext(polygon)
     if (selection) {
@@ -1051,12 +1059,10 @@ export function useEditorCommand(
         icon: 'i-lucide-replace',
         submenu: regionTypeSubmenu
       })
-      menuItems.push({
-        id: 'edit-region-comment',
-        label: polygon.comments?.trim() ? 'Edit comment' : 'Add comment',
-        icon: 'i-lucide-message-square'
-      })
+      menuItems.push(commentMenuItem(polygon))
       menuItems.push(...tableMenuItems(polygon), ...tableCellMenuItems(polygon))
+    } else if (polygon.type === 'textline' || polygon.type === 'word' || polygon.type === 'glyph') {
+      menuItems.push(commentMenuItem(polygon))
     }
 
     const session = getEditorSession(canvasId)

@@ -372,8 +372,8 @@ public class ValidationRulesetService {
                 continue;
             }
             List<PageTextContent> projectRows = pageScope.allPagesSelected()
-                    ? pageTextContentRepository.findByProjectId(project.getId())
-                    : pageTextContentRepository.findByProjectIdAndPageIds(project.getId(), new ArrayList<>(pageScope.pageIds()));
+                    ? pageTextContentRepository.findTextByProjectId(project.getId())
+                    : pageTextContentRepository.findTextByProjectIdAndPageIds(project.getId(), new ArrayList<>(pageScope.pageIds()));
             for (PageTextContent row : projectRows) {
                 if (matchesVariantSelection(row.getVariantIndex(), variantSelection)) {
                     rows.add(row);

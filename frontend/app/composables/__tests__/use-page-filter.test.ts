@@ -11,7 +11,7 @@ describe('use-page-filter helpers', () => {
   })
 
   it('buildPageFilterRequestBody omits confidence fields when confidence filter is inactive', async () => {
-    const { buildPageFilterRequestBody } = await import('../use-page-filter')
+    const { buildPageFilterRequestBody } = await import('@/utils/page-filter')
 
     const body = buildPageFilterRequestBody({
       labelIds: ['region|kind=TextRegion|textType=paragraph'],
@@ -26,6 +26,7 @@ describe('use-page-filter helpers', () => {
 
     expect(body).toEqual({
       textContent: 'foo',
+      textQuery: null,
       hasTextMismatch: null,
       labelIds: ['region|kind=TextRegion|textType=paragraph'],
       tags: ['tag-1'],
@@ -43,7 +44,7 @@ describe('use-page-filter helpers', () => {
   })
 
   it('buildPageFilterRequestBody includes confidence fields when range or types are active', async () => {
-    const { buildPageFilterRequestBody } = await import('../use-page-filter')
+    const { buildPageFilterRequestBody } = await import('@/utils/page-filter')
 
     const bodyWithRange = buildPageFilterRequestBody({
       labelIds: [],
@@ -81,7 +82,7 @@ describe('use-page-filter helpers', () => {
   })
 
   it('isConfidenceFilterActive reflects range and selected element types', async () => {
-    const { isConfidenceFilterActive } = await import('../use-page-filter')
+    const { isConfidenceFilterActive } = await import('@/utils/page-filter')
 
     expect(isConfidenceFilterActive({
       confidenceRange: [0, 1],
@@ -100,7 +101,7 @@ describe('use-page-filter helpers', () => {
   })
 
   it('buildPageFilterRequestBody includes hasComments when enabled', async () => {
-    const { buildPageFilterRequestBody } = await import('../use-page-filter')
+    const { buildPageFilterRequestBody } = await import('@/utils/page-filter')
 
     const body = buildPageFilterRequestBody({
       labelIds: [],
@@ -119,9 +120,9 @@ describe('use-page-filter helpers', () => {
   })
 
   it('serializes the changes-requested filter and counts it as active', async () => {
-    const { buildPageFilterRequestBody, activePageFilterCount } = await import('../use-page-filter')
+    const { buildPageFilterRequestBody, activePageFilterCount } = await import('@/utils/page-filter')
     const state = {
-      labelIds: [], textContent: '', hasTextMismatch: false, tags: [], filterOperator: 'and' as const, confidenceRange: [0, 1] as [number, number],
+      labelIds: [], textContent: '', textSearch: '', hasTextMismatch: false, tags: [], filterOperator: 'and' as const, confidenceRange: [0, 1] as [number, number],
       confidenceElementTypes: [], hasComments: false, commentText: '', onlyWithOpenSubtasks: false, changesRequested: true,
       workflowStates: [], annotationPresence: null, xmlAttributeFilters: [], visibleFilters: [], negatedFilters: []
     }
@@ -131,7 +132,7 @@ describe('use-page-filter helpers', () => {
   })
 
   it('serializes the optional dedicated comment search text', async () => {
-    const { buildPageFilterRequestBody } = await import('../use-page-filter')
+    const { buildPageFilterRequestBody } = await import('@/utils/page-filter')
 
     const body = buildPageFilterRequestBody({
       labelIds: [], textContent: '', tags: [], filterOperator: 'and', confidenceRange: [0, 1],
@@ -142,7 +143,7 @@ describe('use-page-filter helpers', () => {
   })
 
   it('serializes complete builder criteria and omits incomplete XML attribute rows', async () => {
-    const { buildPageFilterRequestBody } = await import('../use-page-filter')
+    const { buildPageFilterRequestBody } = await import('@/utils/page-filter')
 
     const body = buildPageFilterRequestBody({
       labelIds: [],
@@ -177,10 +178,10 @@ describe('use-page-filter helpers', () => {
   })
 
   it('counts only active and complete filter rows', async () => {
-    const { activePageFilterCount } = await import('../use-page-filter')
+    const { activePageFilterCount } = await import('@/utils/page-filter')
 
     expect(activePageFilterCount({
-      labelIds: [], textContent: '', hasTextMismatch: false, tags: [], filterOperator: 'and', confidenceRange: [0, 1],
+      labelIds: [], textContent: '', textSearch: '', hasTextMismatch: false, tags: [], filterOperator: 'and', confidenceRange: [0, 1],
       confidenceElementTypes: [], hasComments: false, commentText: '', onlyWithOpenSubtasks: false, changesRequested: false, workflowStates: [],
       annotationPresence: null, visibleFilters: ['labels'], negatedFilters: [],
       xmlAttributeFilters: [
@@ -191,7 +192,7 @@ describe('use-page-filter helpers', () => {
   })
 
   it('migrates legacy saved values into visible builder rows', async () => {
-    const { normalizeStoredPageFilterState } = await import('../use-page-filter')
+    const { normalizeStoredPageFilterState } = await import('@/utils/page-filter')
 
     const state = normalizeStoredPageFilterState({
       labelIds: ['region|kind=TextRegion'],
@@ -205,9 +206,9 @@ describe('use-page-filter helpers', () => {
   })
 
   it('keeps singleton rows unique while allowing repeated XML attribute rows', async () => {
-    const { addPageFilterRow, removePageFilterRow } = await import('../use-page-filter')
+    const { addPageFilterRow, removePageFilterRow } = await import('@/utils/page-filter')
     const initial = {
-      labelIds: [], textContent: '', hasTextMismatch: false, tags: [], filterOperator: 'and' as const, confidenceRange: [0, 1] as [number, number],
+      labelIds: [], textContent: '', textSearch: '', hasTextMismatch: false, tags: [], filterOperator: 'and' as const, confidenceRange: [0, 1] as [number, number],
       confidenceElementTypes: [], hasComments: false, commentText: '', onlyWithOpenSubtasks: false, changesRequested: false, workflowStates: [],
       annotationPresence: null, xmlAttributeFilters: [], visibleFilters: [], negatedFilters: []
     }
@@ -227,7 +228,7 @@ describe('use-page-filter helpers', () => {
   it('adds, restores, and removes the text mismatch criterion', async () => {
     const {
       activePageFilterCount, addPageFilterRow, buildPageFilterRequestBody, normalizeStoredPageFilterState, removePageFilterRow
-    } = await import('../use-page-filter')
+    } = await import('@/utils/page-filter')
 
     const enabled = addPageFilterRow(normalizeStoredPageFilterState({}), 'textMismatch')
     const restored = normalizeStoredPageFilterState({ ...enabled })
@@ -240,8 +241,20 @@ describe('use-page-filter helpers', () => {
     expect(buildPageFilterRequestBody(removed)).toMatchObject({ hasTextMismatch: null })
   })
 
+  it('restores and serializes the full-text search criterion', async () => {
+    const { activePageFilterCount, buildPageFilterRequestBody, normalizeStoredPageFilterState, removePageFilterRow } = await import('@/utils/page-filter')
+
+    const state = normalizeStoredPageFilterState({ textSearch: ' der Hund ' })
+    expect(state.visibleFilters).toEqual(['textSearch'])
+    expect(activePageFilterCount(state)).toBe(1)
+    expect(buildPageFilterRequestBody(state)).toMatchObject({ textQuery: 'der Hund', textContent: null })
+
+    const removed = removePageFilterRow(state, 'textSearch')
+    expect(buildPageFilterRequestBody(removed)).toMatchObject({ textQuery: null })
+  })
+
   it('restores and serializes negation for individual rows', async () => {
-    const { addPageFilterRow, buildPageFilterRequestBody, normalizeStoredPageFilterState, removePageFilterRow } = await import('../use-page-filter')
+    const { addPageFilterRow, buildPageFilterRequestBody, normalizeStoredPageFilterState, removePageFilterRow } = await import('@/utils/page-filter')
 
     const state = normalizeStoredPageFilterState({
       labelIds: ['region|kind=ImageRegion'],

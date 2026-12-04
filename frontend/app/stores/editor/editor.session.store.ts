@@ -11,6 +11,7 @@ export interface EditorTextViewSettings {
   mode: 'textline'
   gtIndex: number | undefined
   searchQuery: string
+  commentQuery: string
   showDiff: boolean
   showComments: boolean
   showRecognition: boolean
@@ -18,7 +19,6 @@ export interface EditorTextViewSettings {
   confidenceRange: [number, number]
   selectedIndices: number[]
   filterUnindexed: boolean
-  showNonAssignedIndices: boolean
   gtFilter: PresenceFilter
 }
 
@@ -68,6 +68,7 @@ function createDefaultTextViewSettings(): EditorTextViewSettings {
     mode: 'textline',
     gtIndex: 0,
     searchQuery: '',
+    commentQuery: '',
     showDiff: false,
     showComments: false,
     showRecognition: true,
@@ -75,7 +76,6 @@ function createDefaultTextViewSettings(): EditorTextViewSettings {
     confidenceRange: [0, 1],
     selectedIndices: [],
     filterUnindexed: false,
-    showNonAssignedIndices: false,
     gtFilter: 'all'
   }
 }
@@ -171,6 +171,7 @@ function normalizeTextViewSettings(value: unknown): EditorTextViewSettings {
     mode: 'textline',
     gtIndex,
     searchQuery: typeof candidate.searchQuery === 'string' ? candidate.searchQuery : defaults.searchQuery,
+    commentQuery: typeof candidate.commentQuery === 'string' ? candidate.commentQuery : defaults.commentQuery,
     showDiff: Boolean(candidate.showDiff ?? defaults.showDiff),
     showComments: Boolean(candidate.showComments ?? defaults.showComments),
     showRecognition: Boolean(candidate.showRecognition ?? defaults.showRecognition),
@@ -178,7 +179,6 @@ function normalizeTextViewSettings(value: unknown): EditorTextViewSettings {
     confidenceRange,
     selectedIndices,
     filterUnindexed: Boolean(candidate.filterUnindexed ?? defaults.filterUnindexed),
-    showNonAssignedIndices: Boolean(candidate.showNonAssignedIndices ?? defaults.showNonAssignedIndices),
     gtFilter: candidate.gtFilter === 'all' || candidate.gtFilter === 'with' || candidate.gtFilter === 'without'
       ? candidate.gtFilter
       : (candidate.onlyMissingGt ?? candidate.onlyMissingGtLines) ? 'without' : defaults.gtFilter

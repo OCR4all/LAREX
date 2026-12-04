@@ -96,7 +96,7 @@ class CodecServiceTest {
 
         when(projectRepository.findByIdAndLibraryWorkspaceId(projectId, workspaceId)).thenReturn(Optional.of(project));
         when(pageRepository.findByProjectId(projectId)).thenReturn(List.of(page));
-        when(pageTextContentRepository.findByProjectId(projectId)).thenReturn(List.of(row1, row2));
+        when(pageTextContentRepository.findTextByProjectId(projectId)).thenReturn(List.of(row1, row2));
         when(libraryRepository.findByWorkspaceId(workspaceId)).thenReturn(Optional.of(library));
         when(codecRepository.existsByNameAndLibraryId("Generated", "lib-1")).thenReturn(false);
         when(codecRepository.save(any(Codec.class))).thenAnswer(invocation -> {
@@ -152,7 +152,7 @@ class CodecServiceTest {
 
         when(projectRepository.findByIdAndLibraryWorkspaceId(projectId, workspaceId)).thenReturn(Optional.of(project));
         when(pageRepository.findByProjectId(projectId)).thenReturn(List.of(page));
-        when(pageTextContentRepository.findByProjectId(projectId)).thenReturn(List.of(row));
+        when(pageTextContentRepository.findTextByProjectId(projectId)).thenReturn(List.of(row));
         when(codecRepository.findByIdAndLibraryWorkspaceId("codec-1", workspaceId)).thenReturn(Optional.of(existing));
         when(codecRepository.save(any(Codec.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -200,7 +200,7 @@ class CodecServiceTest {
         when(codecRepository.findByIdAndLibraryWorkspaceId("codec-1", workspaceId)).thenReturn(Optional.of(codec));
         when(projectRepository.findByIdAndLibraryWorkspaceId(projectId, workspaceId)).thenReturn(Optional.of(project));
         when(pageRepository.findByProjectId(projectId)).thenReturn(List.of(page));
-        when(pageTextContentRepository.findByProjectId(projectId)).thenReturn(List.of(primary, secondary));
+        when(pageTextContentRepository.findTextByProjectId(projectId)).thenReturn(List.of(primary, secondary));
 
         CodecDto.ValidateAgainstSourcesRequest request = new CodecDto.ValidateAgainstSourcesRequest(
                 List.of(new CodecDto.ProjectScope(projectId, List.of())),
@@ -241,7 +241,7 @@ class CodecServiceTest {
         when(codecRepository.findByIdAndLibraryWorkspaceId("codec-1", workspaceId)).thenReturn(Optional.of(codec));
         when(projectRepository.findByIdAndLibraryWorkspaceId(projectId, workspaceId)).thenReturn(Optional.of(project));
         when(pageRepository.findByProjectId(projectId)).thenReturn(List.of(page));
-        when(pageTextContentRepository.findByProjectId(projectId)).thenReturn(List.of(variantOne, variantTwo));
+        when(pageTextContentRepository.findTextByProjectId(projectId)).thenReturn(List.of(variantOne, variantTwo));
 
         CodecDto.ValidateAgainstSourcesRequest request = new CodecDto.ValidateAgainstSourcesRequest(
                 List.of(new CodecDto.ProjectScope(projectId, List.of())),
@@ -281,7 +281,7 @@ class CodecServiceTest {
         when(codecRepository.findByIdAndLibraryWorkspaceId("codec-1", workspaceId)).thenReturn(Optional.of(codec));
         when(projectRepository.findByIdAndLibraryWorkspaceId(projectId, workspaceId)).thenReturn(Optional.of(project));
         when(pageRepository.findByProjectId(projectId)).thenReturn(List.of(page));
-        when(pageTextContentRepository.findByProjectId(projectId)).thenReturn(List.of(unindexed, indexed));
+        when(pageTextContentRepository.findTextByProjectId(projectId)).thenReturn(List.of(unindexed, indexed));
 
         CodecDto.ValidateAgainstSourcesRequest request = new CodecDto.ValidateAgainstSourcesRequest(
                 List.of(new CodecDto.ProjectScope(projectId, List.of())),
@@ -320,7 +320,7 @@ class CodecServiceTest {
         when(codecRepository.findByIdAndLibraryWorkspaceId("codec-1", workspaceId)).thenReturn(Optional.of(codec));
         when(projectRepository.findByIdAndLibraryWorkspaceId(projectId, workspaceId)).thenReturn(Optional.of(project));
         when(pageRepository.findByProjectId(projectId)).thenReturn(List.of(page));
-        when(pageTextContentRepository.findByProjectId(projectId)).thenReturn(List.of(text));
+        when(pageTextContentRepository.findTextByProjectId(projectId)).thenReturn(List.of(text));
 
         CodecDto.ValidateAgainstSourcesRequest request = new CodecDto.ValidateAgainstSourcesRequest(
                 List.of(new CodecDto.ProjectScope(projectId, List.of())),
@@ -368,7 +368,7 @@ class CodecServiceTest {
         when(codecRepository.findByIdAndLibraryWorkspaceId("codec-1", workspaceId)).thenReturn(Optional.of(codec));
         when(projectRepository.findByIdAndLibraryWorkspaceId(projectId, workspaceId)).thenReturn(Optional.of(project));
         when(pageRepository.findByProjectId(projectId)).thenReturn(List.of(pageOne, pageTwo));
-        when(pageTextContentRepository.findByProjectId(projectId)).thenReturn(List.of(rowOne, rowTwo));
+        when(pageTextContentRepository.findTextByProjectId(projectId)).thenReturn(List.of(rowOne, rowTwo));
 
         CodecDto.ValidateAgainstSourcesRequest request = new CodecDto.ValidateAgainstSourcesRequest(
                 List.of(new CodecDto.ProjectScope(projectId, List.of())),
@@ -421,7 +421,7 @@ class CodecServiceTest {
         when(codecRepository.findByIdAndLibraryWorkspaceId("codec-1", workspaceId)).thenReturn(Optional.of(codec));
         when(projectRepository.findByIdAndLibraryWorkspaceId(projectId, workspaceId)).thenReturn(Optional.of(project));
         when(pageRepository.findByProjectId(projectId)).thenReturn(List.of(pageOne, pageTwo));
-        when(pageTextContentRepository.findByProjectId(projectId)).thenReturn(List.of(rowOne, rowTwo));
+        when(pageTextContentRepository.findTextByProjectId(projectId)).thenReturn(List.of(rowOne, rowTwo));
 
         CodecDto.ValidateAgainstSourcesRequest request = new CodecDto.ValidateAgainstSourcesRequest(
                 List.of(new CodecDto.ProjectScope(projectId, List.of())),

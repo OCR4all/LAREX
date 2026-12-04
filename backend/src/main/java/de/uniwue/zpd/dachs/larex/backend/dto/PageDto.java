@@ -176,6 +176,8 @@ public class PageDto {
     public record FilterRequest(
             /** Text content substring to search for */
             String textContent,
+            /** Full-text query matched like workspace search, excluding comments */
+            String textQuery,
             /** Filter to pages with a text-line recognition mismatch */
             Boolean hasTextMismatch,
             /** Canonical label filter tokens */

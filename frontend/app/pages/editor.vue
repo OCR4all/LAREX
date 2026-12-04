@@ -225,7 +225,8 @@ const {
   isFiltering,
   filterState: pageFilterState,
   filteredPageIdsByProjectId: backendFilteredPageIdsByProjectId,
-  applyFiltersForProjects
+  applyFiltersForProjects,
+  setFilterStateForProjects
 } = usePageFilter(currentProjectIdForFilter)
 
 const availableLabelsForFilter = computed<ApiLabelDefinition[]>(() => {
@@ -291,11 +292,12 @@ const pageFocusModeBusy = ref(false)
 let editorActionIndexStatusTimers: Array<ReturnType<typeof setTimeout>> = []
 let lastHandledActionTerminalSequence = 0
 
-type SelectionOpenSource = 'modal' | 'project-search' | 'page-search'
+type SelectionOpenSource = 'modal' | 'project-search' | 'page-search' | 'search-handoff'
 
 async function openSelectionsInEditor(
   selections: OpenProjectPagesSelection,
-  source: SelectionOpenSource
+  source: SelectionOpenSource,
+  focusPageId?: string
 ) {
   if (!selectedWorkspace.value || selections.length === 0) return
 
@@ -345,7 +347,12 @@ async function openSelectionsInEditor(
     await loadProjectLabelSet(projectId)
 
     const pageIdsToOpen = new Set<string>()
-    if (selection.pageIds && selection.pageIds.length > 0) {
+    if (source === 'search-handoff') {
+      const firstPageId = selection === selections[0]
+        ? (skeletonPages.find(page => page.id === focusPageId) ?? skeletonPages[0])?.id
+        : undefined
+      if (firstPageId) pageIdsToOpen.add(firstPageId)
+    } else if (selection.pageIds && selection.pageIds.length > 0) {
       for (const pageId of selection.pageIds) {
         pageIdsToOpen.add(pageId)
       }
@@ -390,6 +397,24 @@ async function openSelectionsInEditor(
     const variant = editorStore.getDisplayedVariantForPage(firstPage)
     await openEditorForPage(projectId, firstPage.id, variant?.id ?? undefined)
   }
+}
+
+const editorHandoff = useEditorHandoff()
+
+async function consumeEditorHandoff() {
+  const handoff = editorHandoff.value
+  if (!handoff) return
+  editorHandoff.value = null
+  setFilterStateForProjects(handoff.filterState, handoff.selections.map(selection => selection.projectId))
+  const focusProjectId = handoff.focus?.projectId
+  const selections = [
+    ...handoff.selections.filter(selection => selection.projectId === focusProjectId),
+    ...handoff.selections.filter(selection => selection.projectId !== focusProjectId)
+  ]
+  await openSelectionsInEditor(selections, 'search-handoff', handoff.focus?.pageId)
+  editorStore.setUiMode('text')
+  editorUiStore.setTextModeSubmode('expert')
+  sessionStore.updateTextViewSettings(current => ({ ...current, mode: 'textline', searchQuery: handoff.textSearch, commentQuery: handoff.commentSearch }))
 }
 
 async function handleOpenProjectsModal() {
@@ -3023,7 +3048,10 @@ const {
   openEditorForPage,
   restorePersistedProject,
   loadProjectMetadata: projectId => loadProjectLabelSet(projectId),
-  applyEditorDeepLink: applyEditorDeepLinkFromQuery,
+  applyEditorDeepLink: async () => {
+    await applyEditorDeepLinkFromQuery()
+    await consumeEditorHandoff()
+  },
   maybeAutoStartContextTour: async (path, context) => {
     await maybeAutoStartContextTour(path, {
       editorMode: context.editorMode === 'text' ? 'text' : 'layout'

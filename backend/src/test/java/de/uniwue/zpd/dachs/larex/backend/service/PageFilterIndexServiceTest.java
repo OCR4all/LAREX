@@ -24,6 +24,7 @@ import de.uniwue.zpd.dachs.larex.backend.repository.page.PageXmlRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.page.PageXmlAttributeIndexRepository;
 import de.uniwue.zpd.dachs.larex.backend.service.annotation.application.AnnotationProcessingService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterIndexService;
+import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterCriteriaBuilder;
 import de.uniwue.zpd.dachs.larex.backend.service.search.SearchLexiconRebuildScheduler;
 import de.uniwue.zpd.dachs.larex.backend.service.search.SearchLexiconService;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,11 +45,15 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
+import static de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterCriteriaBuilder.matchAll;
+import static de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterCriteriaBuilder.matchAny;
+import static de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterCriteriaBuilder.withOperator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -250,6 +255,17 @@ class PageFilterIndexServiceTest {
             .findFirst()
             .orElseThrow();
         assertEquals(null, regionRow.getTextLineId());
+        assertEquals(PageTextContent.ElementKind.REGION, regionRow.getElementKind());
+        assertEquals(0.88, regionRow.getConfidence());
+
+        PageTextContent glyphRow = rows.stream()
+            .filter(row -> "glyph unicode".equals(row.getTextContent()))
+            .findFirst()
+            .orElseThrow();
+        assertEquals("line-1", glyphRow.getTextLineId());
+        assertEquals("region-1", glyphRow.getRegionId());
+        assertEquals(PageTextContent.ElementKind.GLYPH, glyphRow.getElementKind());
+        assertEquals("glyph-1", glyphRow.getElementId());
 
         ArgumentCaptor<Iterable<PageConfidenceIndex>> confidenceCaptor = ArgumentCaptor.forClass(Iterable.class);
         verify(confidenceIndexRepository).saveAll(confidenceCaptor.capture());
@@ -316,6 +332,16 @@ class PageFilterIndexServiceTest {
         assertTrue(indexedCommentTexts.contains("region comment"));
         assertTrue(indexedCommentTexts.contains("line comment"));
         assertTrue(indexedCommentTexts.contains("variant comment"));
+
+        Map<String, PageTextContent> commentsByText = rows.stream()
+            .filter(PageTextContent::isCommentEntry)
+            .collect(Collectors.toMap(PageTextContent::getTextContent, row -> row));
+        assertEquals(null, commentsByText.get("region comment").getTextLineId());
+        assertEquals("region-1", commentsByText.get("region comment").getRegionId());
+        assertEquals(PageTextContent.ElementKind.REGION, commentsByText.get("region comment").getElementKind());
+        assertEquals("line-1", commentsByText.get("line comment").getTextLineId());
+        assertEquals(PageTextContent.ElementKind.LINE, commentsByText.get("line comment").getElementKind());
+        assertEquals("line-1", commentsByText.get("variant comment").getTextLineId());
     }
 
     @Test
@@ -339,18 +365,11 @@ class PageFilterIndexServiceTest {
             anyList()
         )).thenReturn(List.of("page-2", "page-4"));
 
-        Set<String> result = service.filterPages(
-            projectId,
-            "needle",
-            List.of("L1", "L2"),
-            "and",
-            List.of("tag-A"),
-            "and",
-            0.3,
-            0.8,
-            List.of("TEXTEQUIV"),
-            null
-        );
+        Set<String> result = filter(projectId, matchAll()
+            .textContent("needle")
+            .labelIds(List.of("L1", "L2"))
+            .tags(List.of("tag-A"))
+            .confidence(0.3, 0.8, List.of("TEXTEQUIV")));
 
         assertEquals(Set.of("page-2"), result);
     }
@@ -374,18 +393,11 @@ class PageFilterIndexServiceTest {
             anyList()
         )).thenReturn(List.of("page-4"));
 
-        Set<String> result = service.filterPages(
-            projectId,
-            "needle",
-            List.of("L1"),
-            "or",
-            List.of("tag-A"),
-            "or",
-            0.1,
-            0.9,
-            List.of("PAGE"),
-            null
-        );
+        Set<String> result = filter(projectId, matchAny()
+            .textContent("needle")
+            .labelIds(List.of("L1"))
+            .tags(List.of("tag-A"))
+            .confidence(0.1, 0.9, List.of("PAGE")));
 
         assertEquals(Set.of("page-1", "page-2", "page-3", "page-4"), result);
     }
@@ -404,16 +416,12 @@ class PageFilterIndexServiceTest {
         when(pageRepository.findIdsByProjectIdAndWorkflowStateIn(projectId, Set.of(Page.WorkflowState.DONE)))
             .thenReturn(List.of("done-with-image", "done-without-image"));
 
-        assertEquals(Set.of("done-without-image"), service.filterPages(
-            projectId, null, labels, "and", null, "and", null, null, null,
-            null, null, List.of("DONE"), null, null, false, Set.of(), List.of(),
-            false, accessiblePages, Set.of("labels"), "and"
-        ));
-        assertEquals(Set.of("done-with-image", "done-without-image", "open-without-image"), service.filterPages(
-            projectId, null, labels, "or", null, "or", null, null, null,
-            null, null, List.of("DONE"), null, null, false, Set.of(), List.of(),
-            false, accessiblePages, Set.of("labels"), "or"
-        ));
+        assertEquals(Set.of("done-without-image"), service.filterPages(projectId,
+            matchAll().labelIds(labels).workflowStates(List.of("DONE")).negated("labels").build(),
+            Set.of(), accessiblePages));
+        assertEquals(Set.of("done-with-image", "done-without-image", "open-without-image"), service.filterPages(projectId,
+            matchAny().labelIds(labels).workflowStates(List.of("DONE")).negated("labels").build(),
+            Set.of(), accessiblePages));
     }
 
     @Test
@@ -426,18 +434,7 @@ class PageFilterIndexServiceTest {
             anyList()
         )).thenReturn(List.of("page-9"));
 
-        service.filterPages(
-            projectId,
-            null,
-            null,
-            "or",
-            null,
-            "or",
-            0.2,
-            0.6,
-            null,
-            null
-        );
+        filter(projectId, matchAny().confidence(0.2, 0.6, null));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<PageConfidenceIndex.ElementType>> typesCaptor = ArgumentCaptor.forClass((Class<List<PageConfidenceIndex.ElementType>>) (Class<?>) List.class);
@@ -462,18 +459,7 @@ class PageFilterIndexServiceTest {
             anyList()
         )).thenReturn(Collections.emptyList());
 
-        Set<String> result = service.filterPages(
-            projectId,
-            null,
-            null,
-            "and",
-            null,
-            "and",
-            0.4,
-            0.5,
-            List.of("COORDS"),
-            null
-        );
+        Set<String> result = filter(projectId, matchAll().confidence(0.4, 0.5, List.of("COORDS")));
 
         assertTrue(result.isEmpty());
     }
@@ -484,18 +470,7 @@ class PageFilterIndexServiceTest {
         when(textContentRepository.findPageIdsByProjectIdWithComments(projectId))
             .thenReturn(List.of("page-2", "page-4"));
 
-        Set<String> result = service.filterPages(
-            projectId,
-            null,
-            null,
-            "and",
-            null,
-            "and",
-            null,
-            null,
-            null,
-            true
-        );
+        Set<String> result = filter(projectId, matchAll().hasComments(true));
 
         assertEquals(Set.of("page-2", "page-4"), result);
     }
@@ -506,10 +481,7 @@ class PageFilterIndexServiceTest {
         when(textContentRepository.findPageIdsByProjectIdAndCommentContaining(projectId, "review me"))
             .thenReturn(List.of("page-3"));
 
-        Set<String> result = service.filterPages(
-            projectId, null, null, "and", null, "and", null, null, null, true,
-            "  review me  ", null, null, false, Set.of(), List.of(), "and"
-        );
+        Set<String> result = filter(projectId, matchAll().hasComments(true).commentText("  review me  "));
 
         assertEquals(Set.of("page-3"), result);
         verify(textContentRepository, never()).findPageIdsByProjectIdWithComments(projectId);
@@ -523,26 +495,16 @@ class PageFilterIndexServiceTest {
         when(xmlAttributeIndexRepository.findPageIdsWithAttributeValueContaining(projectId, null, "custom", "readingOrder"))
             .thenReturn(List.of("page-2", "page-3"));
 
-        Set<String> result = service.filterPages(
-            projectId, null, null, "and", null, "and", null, null, null, null,
-            null, null, null, false, Set.of(),
-            List.of(
-                new PageFilterIndexService.XmlAttributePredicate("TextLine", "comments", "exists", null),
-                new PageFilterIndexService.XmlAttributePredicate(null, "custom", "contains", "readingOrder")
-            ),
-            "and"
-        );
+        Set<String> result = filter(projectId, matchAll().xmlAttributeFilters(
+            new PageFilterIndexService.XmlAttributePredicate("TextLine", "comments", "exists", null),
+            new PageFilterIndexService.XmlAttributePredicate(null, "custom", "contains", "readingOrder")
+        ));
 
         assertEquals(Set.of("page-2"), result);
-        assertEquals(Set.of("page-1"), service.filterPages(
-            projectId, null, null, "and", null, "and", null, null, null, null,
-            null, null, null, false, Set.of(),
-            List.of(
-                new PageFilterIndexService.XmlAttributePredicate("TextLine", "comments", "not_exists", null, true),
-                new PageFilterIndexService.XmlAttributePredicate(null, "custom", "contains", "readingOrder", true)
-            ),
-            "and"
-        ));
+        assertEquals(Set.of("page-1"), filter(projectId, matchAll().xmlAttributeFilters(
+            new PageFilterIndexService.XmlAttributePredicate("TextLine", "comments", "not_exists", null, true),
+            new PageFilterIndexService.XmlAttributePredicate(null, "custom", "contains", "readingOrder", true)
+        )));
     }
 
     @Test
@@ -556,12 +518,8 @@ class PageFilterIndexServiceTest {
         when(xmlAttributeIndexRepository.findPageIdsWithAttributeValue(projectId, null, "comments", "reviewed"))
             .thenReturn(List.of("page-with-match"));
 
-        Set<String> result = service.filterPages(
-            projectId, null, null, "and", null, "and", null, null, null, null,
-            null, null, null, false, Set.of(),
-            List.of(new PageFilterIndexService.XmlAttributePredicate(null, "comments", "not_equals", "reviewed")),
-            "and"
-        );
+        Set<String> result = filter(projectId, matchAll().xmlAttributeFilters(
+            new PageFilterIndexService.XmlAttributePredicate(null, "comments", "not_equals", "reviewed")));
 
         assertEquals(Set.of("page-with-other-value", "page-without-xml"), result);
     }
@@ -594,10 +552,9 @@ class PageFilterIndexServiceTest {
             .thenReturn(List.of("done-page"));
         when(pageXmlRepository.findPageIdsByProjectId(projectId)).thenReturn(List.of("xml-page"));
 
-        Set<String> result = service.filterPages(
-            projectId, null, null, "or", null, "or", null, null, null, null,
-            null, List.of("DONE"), "with_xml", true, Set.of("task-page"), List.of(), "or"
-        );
+        Set<String> result = service.filterPages(projectId,
+            matchAny().workflowStates(List.of("DONE")).annotationPresence("with_xml").onlyWithOpenSubtasks(true).build(),
+            Set.of("task-page"), null);
 
         assertEquals(Set.of("done-page", "xml-page", "task-page"), result);
     }
@@ -641,16 +598,10 @@ class PageFilterIndexServiceTest {
         assertEquals(Set.of(), filterByTextMismatch(projectId, pages, "search", "and"));
         assertEquals(Set.of("same-text", "empty-recognition", "missing-gt"),
                 filterByTextMismatch(projectId, pages, "search", "or"));
-        assertEquals(Set.of("same-text", "no-xml"), service.filterPages(
-                projectId, "search", null, "or", null, "or", null, null, null,
-                null, null, null, null, null, false, Set.of(), List.of(),
-                true, pages, Set.of("textMismatch"), "or"
-        ));
-        assertEquals(Set.of("empty-recognition", "missing-gt"), service.filterPages(
-                projectId, "search", null, "and", null, "and", null, null, null,
-                null, null, null, null, null, false, Set.of(), List.of(),
-                true, pages, Set.of("textContent"), "and"
-        ));
+        assertEquals(Set.of("same-text", "no-xml"), service.filterPages(projectId,
+                matchAny().textContent("search").hasTextMismatch(true).negated("textMismatch").build(), Set.of(), pages));
+        assertEquals(Set.of("empty-recognition", "missing-gt"), service.filterPages(projectId,
+                matchAll().textContent("search").hasTextMismatch(true).negated("textContent").build(), Set.of(), pages));
         verify(annotationProcessingService, times(3)).parsePageXmlForScan(any(PageXml.class));
     }
 
@@ -703,8 +654,8 @@ class PageFilterIndexServiceTest {
     }
 
     private Set<String> filterByTextMismatch(String projectId, List<Page> pages, String text, String operator) {
-        return service.filterPages(projectId, text, null, operator, null, operator, null, null, null,
-                null, null, null, null, null, false, Set.of(), List.of(), true, pages, Set.of(), operator);
+        return service.filterPages(projectId,
+                withOperator(operator).textContent(text).hasTextMismatch(true).build(), Set.of(), pages);
     }
 
     private PageXml pageXml(Page page) throws Exception {
@@ -751,10 +702,11 @@ class PageFilterIndexServiceTest {
     private Set<String> filterByXmlPredicate(
             String projectId,
             PageFilterIndexService.XmlAttributePredicate predicate) {
-        return service.filterPages(
-            projectId, null, null, "and", null, "and", null, null, null, null,
-            null, null, null, false, Set.of(), List.of(predicate), "and"
-        );
+        return filter(projectId, matchAll().xmlAttributeFilters(predicate));
+    }
+
+    private Set<String> filter(String projectId, PageFilterCriteriaBuilder criteria) {
+        return service.filterPages(projectId, criteria.build(), Set.of(), null);
     }
 
     private static PageDto pageDto(List<RegionDto> regions, Double confidence, ReadingOrderDto readingOrder) {

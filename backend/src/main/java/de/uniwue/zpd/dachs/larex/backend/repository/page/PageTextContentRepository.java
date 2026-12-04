@@ -49,6 +49,16 @@ public interface PageTextContentRepository extends JpaRepository<PageTextContent
     @Query("SELECT DISTINCT p.page.id FROM PageTextContent p WHERE p.page.project.id = :projectId AND p.commentEntry = true")
     List<String> findPageIdsByProjectIdWithComments(@Param("projectId") String projectId);
 
+    @Query(value = """
+            SELECT DISTINCT ptc.page_id
+            FROM page_text_content ptc
+            JOIN pages p ON p.id = ptc.page_id
+            WHERE p.project_id = :projectId
+              AND ptc.comment_entry = false
+              AND ptc.search_vector @@ websearch_to_tsquery('simple', :query)
+            """, nativeQuery = true)
+    List<String> findPageIdsByProjectIdAndTextQuery(@Param("projectId") String projectId, @Param("query") String query);
+
     @Query("""
             SELECT DISTINCT p.page.id
             FROM PageTextContent p
@@ -63,7 +73,7 @@ public interface PageTextContentRepository extends JpaRepository<PageTextContent
     /**
      * Find text line IDs within a page that contain the given text substring.
      */
-    @Query("SELECT DISTINCT p.textLineId FROM PageTextContent p WHERE p.page.id = :pageId AND p.textLineId IS NOT NULL AND LOWER(p.textContent) LIKE LOWER(CONCAT('%', :searchText, '%'))")
+    @Query("SELECT DISTINCT p.textLineId FROM PageTextContent p WHERE p.page.id = :pageId AND p.textLineId IS NOT NULL AND p.commentEntry = false AND LOWER(p.textContent) LIKE LOWER(CONCAT('%', :searchText, '%'))")
     List<String> findTextLineIdsByPageIdAndTextContentContaining(
             @Param("pageId") String pageId,
             @Param("searchText") String searchText);
@@ -71,22 +81,16 @@ public interface PageTextContentRepository extends JpaRepository<PageTextContent
     /**
      * Find text region IDs within a page that contain the given text substring.
      */
-    @Query("SELECT DISTINCT p.regionId FROM PageTextContent p WHERE p.page.id = :pageId AND p.regionId IS NOT NULL AND LOWER(p.textContent) LIKE LOWER(CONCAT('%', :searchText, '%'))")
+    @Query("SELECT DISTINCT p.regionId FROM PageTextContent p WHERE p.page.id = :pageId AND p.regionId IS NOT NULL AND p.commentEntry = false AND LOWER(p.textContent) LIKE LOWER(CONCAT('%', :searchText, '%'))")
     List<String> findRegionIdsByPageIdAndTextContentContaining(
             @Param("pageId") String pageId,
             @Param("searchText") String searchText);
 
-    /**
-     * Find all indexed text content rows for a project.
-     */
-    @Query("SELECT p FROM PageTextContent p JOIN FETCH p.page page JOIN FETCH page.project WHERE page.project.id = :projectId")
-    List<PageTextContent> findByProjectId(@Param("projectId") String projectId);
+    @Query("SELECT p FROM PageTextContent p JOIN FETCH p.page page JOIN FETCH page.project WHERE page.project.id = :projectId AND p.commentEntry = false")
+    List<PageTextContent> findTextByProjectId(@Param("projectId") String projectId);
 
-    /**
-     * Find all indexed text content rows for selected pages in a project.
-     */
-    @Query("SELECT p FROM PageTextContent p JOIN FETCH p.page page JOIN FETCH page.project WHERE page.project.id = :projectId AND page.id IN :pageIds")
-    List<PageTextContent> findByProjectIdAndPageIds(
+    @Query("SELECT p FROM PageTextContent p JOIN FETCH p.page page JOIN FETCH page.project WHERE page.project.id = :projectId AND page.id IN :pageIds AND p.commentEntry = false")
+    List<PageTextContent> findTextByProjectIdAndPageIds(
             @Param("projectId") String projectId,
             @Param("pageIds") List<String> pageIds);
 
@@ -131,10 +135,11 @@ public interface PageTextContentRepository extends JpaRepository<PageTextContent
             SELECT p.textContent
             FROM PageTextContent p
             WHERE p.page.project.id = :projectId
-              AND (COALESCE(p.variantIndex, 0) = COALESCE(p.page.project.defaultGtIndex, 0)
-                   OR (p.variantIndex IS NULL AND p.page.project.defaultGtIndex = -1))
-              AND (p.commentEntry = false OR p.commentEntry IS NULL)
+              AND p.commentEntry = false
               AND p.textContent IS NOT NULL
             """)
-    List<String> findPrimaryTextContentsByProjectId(@Param("projectId") String projectId);
+    List<String> findTextContentsByProjectId(@Param("projectId") String projectId);
+
+    @Query("SELECT DISTINCT p.page.id FROM PageTextContent p WHERE p.elementKind IS NULL")
+    List<String> findPageIdsWithLegacyRows();
 }

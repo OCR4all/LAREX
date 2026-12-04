@@ -73,11 +73,9 @@ const focusModeModel = computed({
   }
 })
 
-const showNonAssignedIndicesModel = computed({
-  get: () => textViewSettings.value.showNonAssignedIndices,
-  set: (next: boolean) => {
-    sessionStore.updateTextViewSettings(current => ({ ...current, showNonAssignedIndices: Boolean(next) }))
-  }
+const hideNonAssignedIndicesModel = computed({
+  get: () => uiStore.textViewHideNonAssignedIndices,
+  set: (next: boolean) => uiStore.setTextViewHideNonAssignedIndices(Boolean(next))
 })
 
 const includeWhitespaceInCodecHighlightModel = computed({
@@ -257,7 +255,7 @@ useEventListener(defaultWindow, 'larex:onboarding:expand-text-panels', expandAll
                 v-model:text-item-layout="textItemLayoutModel"
                 v-model:auto-select-first-line="autoSelectFirstLineModel"
                 v-model:focus-mode="focusModeModel"
-                v-model:show-non-assigned-indices="showNonAssignedIndicesModel"
+                v-model:hide-non-assigned-indices="hideNonAssignedIndicesModel"
                 v-model:textline-sort-order="textlineSortOrderModel"
                 :full-text-mode="isFullTextMode"
                 :canvas-mode="uiStore.textModeSubmode === 'visual' || isFullTextMode"
@@ -321,7 +319,7 @@ useEventListener(defaultWindow, 'larex:onboarding:expand-text-panels', expandAll
             v-model:text-item-layout="textItemLayoutModel"
             v-model:auto-select-first-line="autoSelectFirstLineModel"
             v-model:focus-mode="focusModeModel"
-            v-model:show-non-assigned-indices="showNonAssignedIndicesModel"
+            v-model:hide-non-assigned-indices="hideNonAssignedIndicesModel"
             v-model:textline-sort-order="textlineSortOrderModel"
             :full-text-mode="isFullTextMode"
             :canvas-mode="uiStore.textModeSubmode === 'visual' || isFullTextMode"

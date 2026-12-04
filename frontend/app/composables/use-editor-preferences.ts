@@ -39,6 +39,7 @@ export interface EditorPreferences {
   textViewCutoutHeight: number | null
   textItemLayout: TextItemLayout | null
   textViewAutoSelectFirstLine: boolean | null
+  textViewHideNonAssignedIndices: boolean | null
   canvasTextCorrectionOverlaySnapToLine: boolean | null
   canvasTextCorrectionOverlayXRatio: number | null
   canvasTextCorrectionOverlayYRatio: number | null
@@ -94,6 +95,7 @@ const DEFAULT_PREFERENCES: EditorPreferences = {
   textViewCutoutHeight: null,
   textItemLayout: null,
   textViewAutoSelectFirstLine: null,
+  textViewHideNonAssignedIndices: null,
   canvasTextCorrectionOverlaySnapToLine: null,
   canvasTextCorrectionOverlayXRatio: null,
   canvasTextCorrectionOverlayYRatio: null,

@@ -1,7 +1,12 @@
 package de.uniwue.zpd.dachs.larex.backend.controller.search;
 
 import de.uniwue.zpd.dachs.larex.backend.dto.SearchResultDto;
+import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterCriteria;
 import de.uniwue.zpd.dachs.larex.backend.service.search.SearchService;
+import de.uniwue.zpd.dachs.larex.backend.service.search.WorkspacePageFilterService;
+import de.uniwue.zpd.dachs.larex.backend.service.search.WorkspaceTextSearchFilters;
+import de.uniwue.zpd.dachs.larex.backend.service.search.WorkspaceTextSearchService;
+import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -16,9 +21,15 @@ public class SearchController {
 
     private static final Logger log = LoggerFactory.getLogger(SearchController.class);
     private final SearchService searchService;
+    private final WorkspaceTextSearchService workspaceTextSearchService;
+    private final WorkspacePageFilterService workspacePageFilterService;
 
-    public SearchController(SearchService searchService) {
+    public SearchController(SearchService searchService,
+                            WorkspaceTextSearchService workspaceTextSearchService,
+                            WorkspacePageFilterService workspacePageFilterService) {
         this.searchService = searchService;
+        this.workspaceTextSearchService = workspaceTextSearchService;
+        this.workspacePageFilterService = workspacePageFilterService;
     }
 
     /**
@@ -66,29 +77,46 @@ public class SearchController {
         return ResponseEntity.ok(results);
     }
 
-    @GetMapping("/workspace/{workspaceId}/text")
+    @PostMapping("/workspace/{workspaceId}/text")
     public ResponseEntity<SearchResultDto.WorkspaceTextResponse> searchWorkspaceText(
             @PathVariable String workspaceId,
-            @RequestParam String q,
-            @RequestParam(required = false, defaultValue = "20") int limit,
-            @RequestParam(required = false, defaultValue = "0") int offset,
-            @RequestParam(required = false, defaultValue = "hits") String view,
-            @RequestParam(required = false, defaultValue = "auto") String match,
+            @Valid @RequestBody SearchResultDto.WorkspaceTextSearchRequest request,
             @AuthenticationPrincipal(expression = "subject") String userId) {
 
-        if (q == null || q.trim().isEmpty()) {
-            return ResponseEntity.badRequest().build();
-        }
+        int limit = request.limit() == null ? 20 : request.limit();
+        int offset = request.offset() == null ? 0 : request.offset();
+        return ResponseEntity.ok(workspaceTextSearchService.search(
+                workspaceId, request.q().trim(), limit, offset, request.match(), searchFilters(workspaceId, request, userId), userId));
+    }
 
-        SearchResultDto.WorkspaceTextResponse results = searchService.searchWorkspaceText(
-                workspaceId,
-                q.trim(),
-                limit,
-                offset,
-                view,
-                match,
-                userId
-        );
-        return ResponseEntity.ok(results);
+    @PostMapping("/workspace/{workspaceId}/text/pages")
+    public ResponseEntity<SearchResultDto.WorkspaceTextHitPages> searchWorkspaceTextPages(
+            @PathVariable String workspaceId,
+            @Valid @RequestBody SearchResultDto.WorkspaceTextSearchRequest request,
+            @AuthenticationPrincipal(expression = "subject") String userId) {
+
+        return ResponseEntity.ok(workspaceTextSearchService.hitPages(
+                workspaceId, request.q().trim(), request.match(), searchFilters(workspaceId, request, userId), userId));
+    }
+
+    private WorkspaceTextSearchFilters searchFilters(String workspaceId,
+                                                     SearchResultDto.WorkspaceTextSearchRequest request,
+                                                     String userId) {
+        WorkspaceTextSearchFilters filters = WorkspaceTextSearchFilters.of(
+                request.target(),
+                request.indices(),
+                request.projectIds(),
+                request.comments(),
+                request.regionTypes(),
+                request.minConfidence(),
+                request.maxConfidence());
+        if (request.pageFilter() == null) {
+            return filters;
+        }
+        PageFilterCriteria criteria = PageFilterCriteria.of(request.pageFilter());
+        if (!criteria.isActive()) {
+            return filters;
+        }
+        return filters.withPageIds(workspacePageFilterService.filterPages(workspaceId, criteria, filters.projectIds(), userId));
     }
 }

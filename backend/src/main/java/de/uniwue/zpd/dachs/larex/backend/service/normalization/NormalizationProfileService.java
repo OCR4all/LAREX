@@ -517,8 +517,8 @@ public class NormalizationProfileService {
             }
             List<String> pageIds = new ArrayList<>(pageScope.pageIds());
             List<PageTextContent> projectRows = pageScope.allPagesSelected()
-                    ? pageTextContentRepository.findByProjectId(scope.projectId())
-                    : pageTextContentRepository.findByProjectIdAndPageIds(scope.projectId(), pageIds);
+                    ? pageTextContentRepository.findTextByProjectId(scope.projectId())
+                    : pageTextContentRepository.findTextByProjectIdAndPageIds(scope.projectId(), pageIds);
             Map<String, Integer> pagePositions = new HashMap<>();
             for (int index = 0; index < pageIds.size(); index++) {
                 pagePositions.put(pageIds.get(index), index);

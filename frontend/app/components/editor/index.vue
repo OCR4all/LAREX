@@ -15,8 +15,8 @@ import { getEditorSession, useEditorSession, usePageVisibilityState } from '@/se
 import { useRelationsVisualization } from '@/composables/editor/use-relations-visualization'
 import { useMoveInteraction } from '@/composables/editor/use-move-interaction'
 import { useEditorCanvasInteractionBlocker } from '@/composables/editor/use-canvas-interaction-blocker'
-import { CreateRelationCommand, UpdateRelationCommand, UpdateRegionCommentCommand } from '@/commands'
-import { PolygonType, type RegionKind, type Relation } from '@/models/editor'
+import { CreateRelationCommand, UpdateRelationCommand, UpdateRegionCommentCommand, UpdateTextlineCommentCommand } from '@/commands'
+import { PolygonType, type PcGts, type RegionKind, type Relation } from '@/models/editor'
 import type { MergeSettings } from '@/components/editor/slideover/merge-settings.vue'
 import type { ActionProcessingRenderTarget, CommentOverlayLabel, ElementOverlayLabel, RenderablePolygon, RenderablePolyline } from '@/types/editor/rendering'
 import type { ActionTargetSelection } from '@/types/action'
@@ -35,7 +35,7 @@ import { createPolygonElementLabel, createPolylineElementLabel } from '@/utils/e
 import { isTypingTarget } from '@/utils/editor/keyboard-shortcut-target'
 import { isPageFrameId } from '@/utils/editor/page-frame'
 import { resolveRegionLabelDisplayName } from '@/utils/editor/page-label-mapping'
-import { findRegionRecursive } from '@/utils/editor/pcgts-editor-primitives'
+import { findGlyphRecursive, findRegionRecursive, findTextLineRecursive, findWordRecursive } from '@/utils/editor/pcgts-editor-primitives'
 import { reconcileShapes } from '@/utils/editor/reconcile-shapes'
 import { DisplayLimitError } from '@/services/editor/raster-memory'
 import type { ButtonProps } from '@nuxt/ui'
@@ -634,23 +634,44 @@ canvasControls.addHoveredElementToReadingOrder = () => {
   return editorCommands.addPolygonToReadingOrder(polygon.id)
 }
 const contextMenuOpen = ref(false)
-const regionCommentOpen = ref(false)
-const regionCommentId = ref<string | null>(null)
-const regionCommentDraft = ref('')
-const regionCommentReference = ref<{ getBoundingClientRect: () => DOMRect } | null>(null)
+const elementCommentOpen = ref(false)
+const elementCommentId = ref<string | null>(null)
+const elementCommentDraft = ref('')
+const elementCommentReference = ref<{ getBoundingClientRect: () => DOMRect } | null>(null)
 
-function closeRegionComment(): void {
-  regionCommentOpen.value = false
-  regionCommentId.value = null
-  regionCommentDraft.value = ''
+function closeElementComment(): void {
+  elementCommentOpen.value = false
+  elementCommentId.value = null
+  elementCommentDraft.value = ''
 }
 
-async function openRegionComment(): Promise<void> {
+const COMMENT_OWNER_LABELS: Partial<Record<PolygonType, string>> = {
+  [PolygonType.REGION]: 'Region comment',
+  [PolygonType.TEXTLINE]: 'Text line comment',
+  [PolygonType.WORD]: 'Word comment',
+  [PolygonType.GLYPH]: 'Glyph comment'
+}
+const elementCommentKind = ref<PolygonType>(PolygonType.REGION)
+const elementCommentLabel = computed(() => COMMENT_OWNER_LABELS[elementCommentKind.value] ?? 'Comment')
+
+function findCommentOwner(document: PcGts | null | undefined, kind: PolygonType, id: string): { comments?: string } | null {
+  const regions = document?.page.regions ?? []
+  switch (kind) {
+    case PolygonType.REGION: return findRegionRecursive(regions, id)?.region ?? null
+    case PolygonType.TEXTLINE: return findTextLineRecursive(regions, id)?.textLine ?? null
+    case PolygonType.WORD: return findWordRecursive(regions, id)?.word ?? null
+    case PolygonType.GLYPH: return findGlyphRecursive(regions, id)?.glyph ?? null
+    default: return null
+  }
+}
+
+async function openElementComment(): Promise<void> {
   const target = editorCommands.contextMenuTarget.value
-  const region = isCanvasWritable.value && target?.type === 'polygon' && target.element?.type === PolygonType.REGION
-    ? findRegionRecursive(session.document.value?.page.regions ?? [], target.element.id)?.region
+  const kind = target?.type === 'polygon' ? target.element?.type as PolygonType | undefined : undefined
+  const owner = isCanvasWritable.value && kind && target?.element
+    ? findCommentOwner(session.document.value, kind, target.element.id)
     : null
-  if (!region) {
+  if (!owner || !kind || !target?.element) {
     editorCommands.closeContextMenu()
     contextMenuOpen.value = false
     return
@@ -658,37 +679,41 @@ async function openRegionComment(): Promise<void> {
 
   const x = editorCommands.contextMenuX.value
   const y = editorCommands.contextMenuY.value
-  regionCommentId.value = region.id
-  regionCommentDraft.value = region.comments ?? ''
-  regionCommentReference.value = { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) }
+  elementCommentId.value = target.element.id
+  elementCommentKind.value = kind
+  elementCommentDraft.value = owner.comments ?? ''
+  elementCommentReference.value = { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) }
   editorCommands.closeContextMenu()
   contextMenuOpen.value = false
   await nextTick()
-  regionCommentOpen.value = true
+  elementCommentOpen.value = true
 }
 
-function saveRegionComment(): void {
-  const regionId = regionCommentId.value
+function saveElementComment(): void {
+  const elementId = elementCommentId.value
   const currentSession = getEditorSession(props.canvasId)
-  if (!regionId || !isCanvasWritable.value || !currentSession?.document.value) {
-    closeRegionComment()
+  if (!elementId || !isCanvasWritable.value || !currentSession?.document.value) {
+    closeElementComment()
     return
   }
 
-  const region = findRegionRecursive(currentSession.document.value.page.regions, regionId)?.region
-  if (!region) {
-    closeRegionComment()
+  const kind = elementCommentKind.value
+  const owner = findCommentOwner(currentSession.document.value, kind, elementId)
+  if (!owner) {
+    closeElementComment()
     return
   }
 
-  const comment = regionCommentDraft.value.trim() || undefined
-  if (comment !== region.comments) {
+  const comment = elementCommentDraft.value.trim() || undefined
+  if (comment !== owner.comments) {
     canvasControls.commander.execute(
-      new UpdateRegionCommentCommand(regionId, comment),
+      kind === PolygonType.REGION
+        ? new UpdateRegionCommentCommand(elementId, comment)
+        : new UpdateTextlineCommentCommand({ textlineId: elementId, comment }),
       { canvasId: props.canvasId, session: currentSession }
     )
   }
-  closeRegionComment()
+  closeElementComment()
 }
 
 type UiContextMenuItem = CanvasContextMenuItem
@@ -701,8 +726,8 @@ const mapContextMenuItems = (items: EditorContextMenuItem[] = []): UiContextMenu
     disabled: item.disabled,
     dotColor: item.color,
     onSelect: async () => {
-      if (item.id === 'edit-region-comment') {
-        await openRegionComment()
+      if (item.id === 'edit-comment') {
+        await openElementComment()
         return
       }
       await editorCommands.handleContextMenuSelect(item)
@@ -716,11 +741,11 @@ const mapContextMenuItems = (items: EditorContextMenuItem[] = []): UiContextMenu
 const contextMenuItems = computed(() => mapContextMenuItems(editorCommands.contextMenuItems.value || []))
 
 function handleContextMenuCloseAutoFocus(event: Event): void {
-  if (regionCommentId.value) event.preventDefault()
+  if (elementCommentId.value) event.preventDefault()
 }
 
 function handleEditorCanvasContextMenu(event: MouseEvent): void {
-  closeRegionComment()
+  closeElementComment()
   const createdRegionId = pendingCreatedRegionTypeMenuId.value
   pendingCreatedRegionTypeMenuId.value = null
 
@@ -751,7 +776,7 @@ watch(contextMenuOpen, (open) => {
 })
 
 watch(isCanvasWritable, (writable) => {
-  if (!writable) closeRegionComment()
+  if (!writable) closeElementComment()
 })
 
 const bufferSlideoverRef = ref<{ previewPoints: { x: number, y: number }[] | null } | null>(null)
@@ -1351,15 +1376,15 @@ canvasControls.contextMenuItemsForElement = (elementId, event) => {
   const polygon = polygons.find(candidate => candidate.id === elementId)
   const polyline = polygon ? undefined : polylines.find(candidate => candidate.id === elementId)
   if (!polygon && !polyline) return []
-  closeRegionComment()
+  closeElementComment()
   if (polygon) editorCommands.showContextMenuForPolygon(event, polygon as RenderablePolygon)
   else editorCommands.showContextMenuForPolyline(event, polyline as RenderablePolyline)
-  return mapContextMenuItems(editorCommands.contextMenuItems.value?.filter(item => item.id !== 'edit-region-comment'))
+  return mapContextMenuItems(editorCommands.contextMenuItems.value?.filter(item => item.id !== 'edit-comment'))
 }
 canvasControls.tableContextMenuItemsForPolygon = (polygonId, event) => {
   const polygon = polygons.find(candidate => candidate.id === polygonId)
   if (!polygon || !canShowCanvasContent.value || !isCanvasWritable.value) return []
-  closeRegionComment()
+  closeElementComment()
   editorCommands.showTableContextMenuForPolygon(event, polygon as RenderablePolygon)
   return mapContextMenuItems(editorCommands.contextMenuItems.value || [])
 }
@@ -1732,10 +1757,10 @@ function handleEditorKeyDown(event: KeyboardEvent) {
   }
 
   if (isCanvasInteractionBlocked.value) return
-  if (regionCommentOpen.value) {
+  if (elementCommentOpen.value) {
     if (event.key === 'Escape') {
       event.preventDefault()
-      closeRegionComment()
+      closeElementComment()
     }
     return
   }
@@ -2674,17 +2699,17 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
       </UContextMenu>
 
       <UPopover
-        :open="regionCommentOpen"
-        :reference="regionCommentReference ?? undefined"
+        :open="elementCommentOpen"
+        :reference="elementCommentReference ?? undefined"
         :content="{ side: 'right', align: 'start', sideOffset: 8 }"
-        @update:open="(open: boolean) => { if (!open) closeRegionComment() }"
+        @update:open="(open: boolean) => { if (!open) closeElementComment() }"
       >
         <template #content>
           <div class="w-80 max-w-[calc(100vw-2rem)] space-y-3 p-3">
-            <label for="region-comment-input" class="block text-sm font-medium text-highlighted">Region comment</label>
+            <label for="element-comment-input" class="block text-sm font-medium text-highlighted">{{ elementCommentLabel }}</label>
             <UTextarea
-              id="region-comment-input"
-              v-model="regionCommentDraft"
+              id="element-comment-input"
+              v-model="elementCommentDraft"
               autofocus
               autoresize
               :rows="4"
@@ -2697,7 +2722,7 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                @click="closeRegionComment"
+                @click="closeElementComment"
               >
                 Cancel
               </UButton>
@@ -2706,7 +2731,7 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
                 color="primary"
                 size="sm"
                 :disabled="!isCanvasWritable"
-                @click="saveRegionComment"
+                @click="saveElementComment"
               >
                 Save
               </UButton>

@@ -9,7 +9,7 @@ const cutoutHeight = defineModel<number>('cutoutHeight', { default: 72 })
 const textItemLayout = defineModel<TextItemLayout>('textItemLayout', { default: 'vertical' })
 const autoSelectFirstLine = defineModel<boolean>('autoSelectFirstLine', { default: true })
 const focusMode = defineModel<boolean>('focusMode', { default: false })
-const showNonAssignedIndices = defineModel<boolean>('showNonAssignedIndices', { default: false })
+const hideNonAssignedIndices = defineModel<boolean>('hideNonAssignedIndices', { default: false })
 const textlineSortOrder = defineModel<TextlineSortOrder>('textlineSortOrder', { default: 'top-to-bottom' })
 
 const props = withDefaults(defineProps<{
@@ -98,15 +98,15 @@ const textlineSortTabItems = [
 
     <div v-if="!props.fullTextMode && !props.canvasMode" class="flex items-center justify-between gap-3">
       <div class="min-w-0">
-        <span class="text-sm font-medium block">Show Non-Assigned Indices</span>
+        <span class="text-sm font-medium block">Hide Non-Assigned Indices</span>
         <span class="text-xs text-muted">
-          Show indices outside configured GT/recognition assignments as disabled fields.
+          Hide indices outside the GT and recognition assignments. They are shown muted and read-only otherwise.
         </span>
         <p v-if="focusMode" class="text-xs text-muted mt-1">
-          Turn off Focus Mode to show these variants.
+          Focus Mode always hides these variants.
         </p>
       </div>
-      <USwitch v-model="showNonAssignedIndices" :disabled="focusMode" aria-label="Show Non-Assigned Indices" />
+      <USwitch v-model="hideNonAssignedIndices" :disabled="focusMode" aria-label="Hide Non-Assigned Indices" />
     </div>
 
     <div v-if="!props.fullTextMode" class="flex items-center justify-between gap-3">

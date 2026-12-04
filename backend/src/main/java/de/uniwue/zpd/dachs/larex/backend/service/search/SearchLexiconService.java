@@ -49,7 +49,7 @@ public class SearchLexiconService {
         }
 
         String workspaceId = project.getLibrary().getWorkspaceId();
-        List<String> texts = pageTextContentRepository.findPrimaryTextContentsByProjectId(projectId);
+        List<String> texts = pageTextContentRepository.findTextContentsByProjectId(projectId);
 
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (String text : texts) {

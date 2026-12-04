@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { matchesTextlineFilters, type TextlineFilters } from '../textline-filtering'
+import type { Region } from '@/models/editor'
+import { collectTextlineComments, matchesCommentQuery, matchesTextlineFilters, type TextlineFilters } from '../textline-filtering'
 
 const all: TextlineFilters = { gt: 'all', comments: 'all', diff: 'all' }
 const line = {
@@ -40,5 +41,32 @@ describe('textline filters', () => {
     expect(matchesTextlineFilters({ ...line, hasGtVariant: false }, filters, 3)).toBe(false)
     expect(matchesTextlineFilters({ ...line, comments: '' }, filters, 3)).toBe(false)
     expect(matchesTextlineFilters({ ...line, textContentVariants: [] }, filters, 3)).toBe(false)
+  })
+})
+
+describe('textline comment text', () => {
+  const regions = [{
+    id: 'r1',
+    kind: 'TextRegion',
+    comments: 'region note',
+    textLines: [
+      { id: 'l1', comments: 'line note' },
+      { id: 'l2', textContentVariants: [{ comments: 'variant note' }], words: [{ id: 'w1', comments: 'word note', glyphs: [{ id: 'g1', textContentVariants: [{ comments: 'glyph note' }] }] }] }
+    ],
+    regions: [{ id: 'r2', kind: 'TextRegion', textLines: [{ id: 'l3' }] }]
+  }] as unknown as Region[]
+
+  it('collects comments of the line, its parts and its enclosing regions', () => {
+    const byId = collectTextlineComments(regions)
+    expect(byId.get('l1')).toEqual(['region note', 'line note'])
+    expect(byId.get('l2')).toEqual(['region note', 'variant note', 'word note', 'glyph note'])
+    expect(byId.get('l3')).toEqual(['region note'])
+  })
+
+  it('matches comment text case-insensitively and passes an empty query', () => {
+    expect(matchesCommentQuery(['Word NOTE'], 'note')).toBe(true)
+    expect(matchesCommentQuery(['line note'], 'glyph')).toBe(false)
+    expect(matchesCommentQuery(undefined, 'note')).toBe(false)
+    expect(matchesCommentQuery(undefined, '  ')).toBe(true)
   })
 })

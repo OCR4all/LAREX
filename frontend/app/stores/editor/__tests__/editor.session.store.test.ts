@@ -56,6 +56,7 @@ const DEFAULT_TEXT_VIEW_SETTINGS = {
   mode: 'textline',
   gtIndex: 0,
   searchQuery: '',
+  commentQuery: '',
   showDiff: false,
   showComments: false,
   showRecognition: true,
@@ -63,7 +64,6 @@ const DEFAULT_TEXT_VIEW_SETTINGS = {
   confidenceRange: [0, 1],
   selectedIndices: [],
   filterUnindexed: false,
-  showNonAssignedIndices: false,
   gtFilter: 'all'
 }
 

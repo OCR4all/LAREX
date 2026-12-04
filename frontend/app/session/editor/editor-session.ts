@@ -33,7 +33,6 @@ export type TextViewSettings = {
   confidenceRange: [number, number]
   selectedIndices: number[]
   filterUnindexed: boolean
-  showNonAssignedIndices: boolean
   gtFilter: PresenceFilter
   padding: number
 }
@@ -137,7 +136,6 @@ function createServerPlaceholderSession(canvasId: string): EditorSession {
     confidenceRange: [0, 1],
     selectedIndices: [],
     filterUnindexed: false,
-    showNonAssignedIndices: false,
     gtFilter: 'all',
     padding: 10
   })
@@ -174,7 +172,6 @@ export function ensureEditorSession(canvasId: string, initial?: { document?: PcG
     confidenceRange: [0, 1],
     selectedIndices: [],
     filterUnindexed: false,
-    showNonAssignedIndices: false,
     gtFilter: 'all',
     padding: 10
   })

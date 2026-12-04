@@ -12,6 +12,7 @@ import de.uniwue.zpd.dachs.larex.backend.entity.PageXml;
 import de.uniwue.zpd.dachs.larex.backend.entity.XmlSchema;
 import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterIndexService;
+import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterCriteria;
 import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageIndexStatusReadService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageOrderService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageService;
@@ -241,7 +242,6 @@ public class PageController {
             @RequestBody PageDto.FilterRequest request,
             @AuthenticationPrincipal(expression = "subject") String userId) {
 
-        String operator = request.filterOperator() != null ? request.filterOperator() : "or";
         List<Page> accessiblePages = pageService.getProjectPages(projectId, userId);
         List<String> accessiblePageIds = accessiblePages.stream()
                 .map(Page::getId)
@@ -249,39 +249,11 @@ public class PageController {
         Set<String> openSubtaskPageIds = Boolean.TRUE.equals(request.onlyWithOpenSubtasks())
                 ? subtaskService.getOpenSubtaskCountsForPages(accessiblePageIds, userId).keySet()
                 : Collections.emptySet();
-        List<PageFilterIndexService.XmlAttributePredicate> xmlAttributePredicates =
-                request.xmlAttributeFilters() == null
-                        ? Collections.emptyList()
-                        : request.xmlAttributeFilters().stream()
-                            .map(filter -> new PageFilterIndexService.XmlAttributePredicate(
-                                    filter.elementName(),
-                                    filter.attributeName(),
-                                    filter.operator(),
-                                    filter.value(),
-                                    filter.negated()))
-                            .toList();
         Set<String> pageIds = pageFilterIndexService.filterPages(
                 projectId,
-                request.textContent(),
-                request.labelIds(),
-                operator,
-                request.tags(),
-                operator,
-                request.confidenceMin(),
-                request.confidenceMax(),
-                request.confidenceElementTypes(),
-                request.hasComments(),
-                request.commentText(),
-                request.workflowStates(),
-                request.changesRequested(),
-                request.annotationPresence(),
-                request.onlyWithOpenSubtasks(),
+                PageFilterCriteria.of(request),
                 openSubtaskPageIds,
-                xmlAttributePredicates,
-                Boolean.TRUE.equals(request.hasTextMismatch()),
-                accessiblePages,
-                request.negatedFilters() == null ? Set.of() : request.negatedFilters(),
-                operator
+                accessiblePages
         );
         pageIds.retainAll(new HashSet<>(accessiblePageIds));
 

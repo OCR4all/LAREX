@@ -28,7 +28,7 @@ export function getTextHighlightShellClass(index: number | undefined, text: stri
     case 'recognition':
       return 'rounded-md bg-slate-400/12'
     case 'nonAssigned':
-      return 'rounded-md bg-rose-50/90 dark:bg-rose-950/50'
+      return 'rounded-md bg-transparent'
   }
 }
 

@@ -28,6 +28,7 @@ import type { Subtask } from '~/types/index'
 import { canOpenPageInEditor, createSkeletonPageData, type PageResponse } from '@/services/editor/project-loader'
 import { createPageXmlLabelSet } from '@/models/editor'
 import type { LabelSet as ApiLabelSet } from '@/types/label-set'
+import { buildPageFilterRequestBody, pageLabelFilterItems, type XmlAttributeWithCount } from '@/utils/page-filter'
 import type { IiifImportTerminalEvent } from '@/stores/iiif-import-jobs.store'
 import type { CodecProjectScope, GenerateCodecFromSourcesResponse, ValidateCodecAgainstSourcesResponse } from '@/types/codec'
 import type { DictionaryProjectScope, DictionaryValidateAgainstSourcesResponse } from '@/types/dictionary'
@@ -201,6 +202,47 @@ const availableImageVariants = computed(() => [...new Set(
     .filter((variant): variant is string => Boolean(variant))
 )].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })))
 
+const pageFilterProjectId = computed<string | undefined>(() => projectId)
+const {
+  state: pageFilterState,
+  hasActiveFilters: hasPageFilter,
+  filteredPageIds: backendFilteredPageIds,
+  filtersApplied: pageFilterApplied,
+  isFiltering: isPageFilterLoading,
+  filterError: pageFilterError,
+  applyFiltersForProjects: applyPageFilters,
+  clearFilters: clearPageFilters,
+  fetchAvailableLabels: fetchPageFilterLabels,
+  fetchAvailableXmlAttributes: fetchPageFilterXmlAttributes
+} = usePageFilter(pageFilterProjectId)
+const pageFilterOpen = ref(false)
+const pageFilterLabelItems = ref<Array<{ label: string, value: string }>>([])
+const pageFilterXmlAttributes = ref<XmlAttributeWithCount[]>([])
+const pageFilterSignature = computed(() => JSON.stringify(buildPageFilterRequestBody(pageFilterState.value)))
+const pageIdFilter = computed<ReadonlySet<string> | null>(() =>
+  hasPageFilter.value && pageFilterApplied.value ? backendFilteredPageIds.value : null
+)
+const pageFilterSummary = computed(() => {
+  if (!hasPageFilter.value) return `${pages.value?.length ?? 0} pages in this project`
+  if (!pageFilterApplied.value) return 'Applying filters…'
+  return `${backendFilteredPageIds.value.size} of ${pages.value?.length ?? 0} pages match`
+})
+
+watchDebounced(pageFilterSignature, () => {
+  void applyPageFilters([projectId])
+}, { debounce: 300, immediate: true })
+
+watch(() => pages.value?.length, (next, previous) => {
+  if (previous !== undefined && next !== previous && hasPageFilter.value) void applyPageFilters([projectId])
+})
+
+watch(pageFilterOpen, async (open) => {
+  if (!open) return
+  const [labels, attributes] = await Promise.all([fetchPageFilterLabels(), fetchPageFilterXmlAttributes()])
+  pageFilterLabelItems.value = pageLabelFilterItems(labels)
+  pageFilterXmlAttributes.value = attributes
+})
+
 const {
   PROJECT_PAGES_TABLE_ID,
   DEFAULT_PROJECT_PAGE_VISIBLE_COLUMN_IDS,
@@ -243,7 +285,8 @@ const {
   project,
   canManageProjects,
   canDeletePages: canDeleteProjectPages,
-  getErrorMessage
+  getErrorMessage,
+  pageIdFilter
 })
 
 const updatingPageWorkflowStateIds = ref<Set<string>>(new Set())
@@ -2653,7 +2696,19 @@ const toolbarRefresh = useRefreshFeedback(() => refreshPagesData({ manual: true 
             :workflow-state-options="workflowStateOptions"
             :active="activeProjectPageFilters.length > 0"
             @clear="resetFilters"
-          />
+          >
+            <PageFilterPopover
+              v-model="pageFilterState"
+              v-model:open="pageFilterOpen"
+              :summary="pageFilterSummary"
+              :loading="isPageFilterLoading"
+              :error="pageFilterError"
+              :label-items="pageFilterLabelItems"
+              :tag-items="uniqueTags"
+              :xml-attributes="pageFilterXmlAttributes"
+              @clear="clearPageFilters"
+            />
+          </PageTableFilters>
         </template>
         <template #right>
           <UTooltip

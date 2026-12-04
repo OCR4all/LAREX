@@ -123,20 +123,17 @@ describe('variant-filtering', () => {
     const settings = {
       selectedIndices: [0],
       filterUnindexed: false,
-      confidenceRange: [0.5, 1] as [number, number],
-      showNonAssignedIndices: false
+      confidenceRange: [0.5, 1] as [number, number]
     }
-    const isNonAssigned = (index: number | undefined) => index === 4
 
-    expect(revealTextVariants(settings, [{ index: 2, confidence: 0.9 }], isNonAssigned)).toEqual({
+    expect(revealTextVariants(settings, [{ index: 2, confidence: 0.9 }])).toEqual({
       ...settings,
       selectedIndices: [0, 2]
     })
-    expect(revealTextVariants(settings, [{ confidence: 0.1 }, { index: 4 }], isNonAssigned)).toEqual({
+    expect(revealTextVariants(settings, [{ confidence: 0.1 }, { index: 4 }])).toEqual({
       selectedIndices: [0, 4],
       filterUnindexed: true,
-      confidenceRange: [0, 1],
-      showNonAssignedIndices: true
+      confidenceRange: [0, 1]
     })
   })
 })

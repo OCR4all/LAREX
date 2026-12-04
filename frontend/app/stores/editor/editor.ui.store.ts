@@ -92,6 +92,7 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
   const textViewCutoutHeight = ref<number>(72)
   const textItemLayout = ref<TextItemLayout>('vertical')
   const textViewAutoSelectFirstLine = ref<boolean>(true)
+  const textViewHideNonAssignedIndices = ref<boolean>(false)
   const textlineSortOrder = ref<TextlineSortOrder>(DEFAULT_TEXTLINE_SORT_ORDER)
   const textModeSubmode = ref<TextModeSubmode>('visual')
   const canvasTextCorrectionOverlaySnapToLine = ref<boolean>(true)
@@ -186,6 +187,9 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
     if (prefs.textItemLayout !== null) textItemLayout.value = prefs.textItemLayout
     if (prefs.textViewAutoSelectFirstLine !== null) {
       textViewAutoSelectFirstLine.value = Boolean(prefs.textViewAutoSelectFirstLine)
+    }
+    if (typeof prefs.textViewHideNonAssignedIndices === 'boolean') {
+      textViewHideNonAssignedIndices.value = prefs.textViewHideNonAssignedIndices
     }
     if (prefs.textlineSortOrder !== null) textlineSortOrder.value = normalizeTextlineSortOrder(prefs.textlineSortOrder)
     if (prefs.textModeSubmode === 'expert' || prefs.textModeSubmode === 'visual' || prefs.textModeSubmode === 'full') {
@@ -551,6 +555,11 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
     editorPreferences.updatePreference('textViewAutoSelectFirstLine', textViewAutoSelectFirstLine.value)
   }
 
+  function setTextViewHideNonAssignedIndices(hidden: boolean) {
+    textViewHideNonAssignedIndices.value = Boolean(hidden)
+    editorPreferences.updatePreference('textViewHideNonAssignedIndices', textViewHideNonAssignedIndices.value)
+  }
+
   function setTextlineSortOrder(order: TextlineSortOrder) {
     textlineSortOrder.value = normalizeTextlineSortOrder(order)
     editorPreferences.updatePreference('textlineSortOrder', textlineSortOrder.value)
@@ -712,6 +721,7 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
     textViewCutoutHeight,
     textItemLayout,
     textViewAutoSelectFirstLine,
+    textViewHideNonAssignedIndices,
     textlineSortOrder,
     textModeSubmode,
     canvasTextCorrectionOverlaySnapToLine,
@@ -788,6 +798,7 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
     setTextViewCutoutHeight,
     setTextItemLayout,
     setTextViewAutoSelectFirstLine,
+    setTextViewHideNonAssignedIndices,
     setTextlineSortOrder,
     setTextModeSubmode,
     setCanvasTextCorrectionOverlaySnapToLine,
