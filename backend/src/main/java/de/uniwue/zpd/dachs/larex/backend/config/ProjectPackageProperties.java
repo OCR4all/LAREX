@@ -136,4 +136,15 @@ public class ProjectPackageProperties {
             this.expireAfterMinutes = expireAfterMinutes;
         }
     }
+
+    @Valid
+    private ExecutorPoolProperties importAsync = new ExecutorPoolProperties(2, 2, 20);
+
+    public ExecutorPoolProperties getImportAsync() {
+        return importAsync;
+    }
+
+    public void setImportAsync(ExecutorPoolProperties importAsync) {
+        this.importAsync = importAsync;
+    }
 }

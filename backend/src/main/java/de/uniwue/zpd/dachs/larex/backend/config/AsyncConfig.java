@@ -19,7 +19,8 @@ import java.util.concurrent.ThreadPoolExecutor;
         IiifProperties.class,
         AnnotationProperties.class,
         StorageProperties.class,
-        ProjectExportProperties.class
+        ProjectExportProperties.class,
+        ProjectPackageProperties.class
 })
 public class AsyncConfig {
 
@@ -33,6 +34,7 @@ public class AsyncConfig {
     private final StorageProperties storageProperties;
     private final BackupProperties backupProperties;
     private final ProjectExportProperties projectExportProperties;
+    private final ProjectPackageProperties projectPackageProperties;
 
     public AsyncConfig(AsyncExecutorProperties asyncProperties,
                        UploadProperties uploadProperties,
@@ -41,7 +43,8 @@ public class AsyncConfig {
                        AnnotationProperties annotationProperties,
                        StorageProperties storageProperties,
                        BackupProperties backupProperties,
-                       ProjectExportProperties projectExportProperties) {
+                       ProjectExportProperties projectExportProperties,
+                       ProjectPackageProperties projectPackageProperties) {
         this.asyncProperties = asyncProperties;
         this.uploadProperties = uploadProperties;
         this.importProperties = importProperties;
@@ -50,6 +53,7 @@ public class AsyncConfig {
         this.storageProperties = storageProperties;
         this.backupProperties = backupProperties;
         this.projectExportProperties = projectExportProperties;
+        this.projectPackageProperties = projectPackageProperties;
     }
 
     @Bean(name = "taskExecutor")
@@ -86,6 +90,12 @@ public class AsyncConfig {
     @Bean(name = "projectExportTaskExecutor")
     public ThreadPoolTaskExecutor projectExportTaskExecutor() {
         return taskExecutor("project export", projectExportProperties.getAsync(), "project-export-", 120, null);
+    }
+
+    @Bean(name = "projectPackageImportTaskExecutor")
+    public ThreadPoolTaskExecutor projectPackageImportTaskExecutor() {
+        return taskExecutor("project package import", projectPackageProperties.getImportAsync(),
+                "project-package-import-", 120, null);
     }
 
     @Bean(name = "actionNotificationTaskExecutor")

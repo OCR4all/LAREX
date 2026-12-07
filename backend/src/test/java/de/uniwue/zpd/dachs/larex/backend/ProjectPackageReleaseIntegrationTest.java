@@ -21,6 +21,8 @@ import de.uniwue.zpd.dachs.larex.backend.repository.page.PageXmlVersionRepositor
 import de.uniwue.zpd.dachs.larex.backend.repository.project.ProjectPackageReleaseRepository;
 import de.uniwue.zpd.dachs.larex.backend.repository.project.ProjectRepository;
 import de.uniwue.zpd.dachs.larex.backend.service.backup.ArchiveIoService;
+import de.uniwue.zpd.dachs.larex.backend.exception.StorageQuotaExceededException;
+import de.uniwue.zpd.dachs.larex.backend.service.project.ProjectPackageImportJobService;
 import de.uniwue.zpd.dachs.larex.backend.service.project.ProjectPackageService;
 import de.uniwue.zpd.dachs.larex.backend.service.security.AuthorizationPolicyService;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.HierarchicalFileStorageService;
@@ -44,6 +46,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -57,6 +60,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.Stream;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -74,6 +78,9 @@ class ProjectPackageReleaseIntegrationTest {
 
     @Autowired
     private ProjectPackageService projectPackageService;
+
+    @Autowired
+    private ProjectPackageImportJobService projectPackageImportJobService;
 
     @Autowired
     private ArchiveIoService archiveIoService;
@@ -451,6 +458,130 @@ class ProjectPackageReleaseIntegrationTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void confirmedPackageImportRunsAsBackgroundJobAndReportsPageProgress() throws Exception {
+        TestProjectSource source = createProjectSource("ws-project-import-job");
+        ProjectPackageDto.ImportPreview preview = previewSourceProject(source);
+        ProjectPackageDto.ImportOptions options = new ProjectPackageDto.ImportOptions(
+                preview.previewToken(),
+                ProjectPackageDto.ProjectImportAction.RENAME,
+                "Background imported project",
+                false,
+                Map.of()
+        );
+
+        ProjectPackageDto.ImportJobStatus started =
+                projectPackageImportJobService.start(source.workspaceId(), "user-1", options);
+        assertNotNull(started.jobId());
+        assertEquals(2, started.totalPages());
+
+        ProjectPackageDto.ImportJobStatus finished = awaitImportJob(source.workspaceId(), started.jobId());
+        assertEquals(ProjectPackageDto.ImportJobState.COMPLETED, finished.state());
+        assertEquals(2, finished.importedPages());
+        assertEquals(2, finished.totalPages());
+        assertNull(finished.message());
+        assertEquals("Background imported project", finished.result().projectName());
+        assertEquals(2, finished.result().pageCount());
+        assertEquals(2, pageRepository.findByProjectId(finished.result().projectId()).size());
+
+        IllegalArgumentException reused = assertThrows(
+                IllegalArgumentException.class,
+                () -> projectPackageImportJobService.start(source.workspaceId(), "user-1", options)
+        );
+        assertTrue(reused.getMessage().contains("preview has expired"));
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> projectPackageImportJobService.getStatus(source.workspaceId(), "user-2", started.jobId())
+        );
+    }
+
+    @Test
+    void failedBackgroundImportReportsTheUserFacingMessageAndConsumesThePreview() throws Exception {
+        TestProjectSource source = createProjectSource("ws-project-import-job-failure");
+        ProjectPackageDto.ImportPreview preview = previewSourceProject(source);
+        ProjectPackageDto.ImportOptions options = new ProjectPackageDto.ImportOptions(
+                preview.previewToken(),
+                ProjectPackageDto.ProjectImportAction.RENAME,
+                source.project().getName(),
+                false,
+                Map.of()
+        );
+
+        ProjectPackageDto.ImportJobStatus started =
+                projectPackageImportJobService.start(source.workspaceId(), "user-1", options);
+        ProjectPackageDto.ImportJobStatus finished = awaitImportJob(source.workspaceId(), started.jobId());
+
+        assertEquals(ProjectPackageDto.ImportJobState.FAILED, finished.state());
+        assertNull(finished.result());
+        assertEquals(
+                "Project name '" + source.project().getName() + "' already exists in this workspace",
+                finished.message()
+        );
+        assertEquals(1, projectRepository.findAll().stream()
+                .filter(project -> project.getName().equals(source.project().getName()))
+                .count());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> projectPackageImportJobService.start(source.workspaceId(), "user-1", options)
+        );
+    }
+
+    @Test
+    void backgroundImportReportsQuotaFailuresWithTheirErrorCode() throws Exception {
+        TestProjectSource source = createProjectSource("ws-project-import-job-quota");
+        ProjectPackageDto.ImportPreview preview = previewSourceProject(source);
+        StorageQuotaExceededException quotaExceeded = new StorageQuotaExceededException(
+                source.workspaceId(), "project-package-import", 100L, 0L, 100L, 100L, 0L, 100.0
+        );
+        when(workspaceQuotaGuardService.reserveBytesOrThrow(anyString(), org.mockito.ArgumentMatchers.anyLong(), anyString()))
+                .thenThrow(quotaExceeded);
+
+        ProjectPackageDto.ImportJobStatus started = projectPackageImportJobService.start(
+                source.workspaceId(),
+                "user-1",
+                new ProjectPackageDto.ImportOptions(
+                        preview.previewToken(),
+                        ProjectPackageDto.ProjectImportAction.RENAME,
+                        "Quota limited project",
+                        false,
+                        Map.of()
+                )
+        );
+        ProjectPackageDto.ImportJobStatus finished = awaitImportJob(source.workspaceId(), started.jobId());
+
+        assertEquals(ProjectPackageDto.ImportJobState.FAILED, finished.state());
+        assertEquals(quotaExceeded.getMessage(), finished.message());
+        assertEquals(StorageQuotaExceededException.ERROR_CODE, finished.code());
+        assertTrue(projectRepository.findAll().stream()
+                .noneMatch(project -> project.getName().equals("Quota limited project")));
+    }
+
+    private ProjectPackageDto.ImportPreview previewSourceProject(TestProjectSource source) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        projectPackageService.writeProjectPackage(
+                source.workspaceId(),
+                source.project().getId(),
+                "user-1",
+                new ProjectPackageDto.ExportRequest(null, "2019-07-15", List.of(), false),
+                output
+        );
+        return projectPackageService.previewProjectPackage(
+                source.workspaceId(),
+                "user-1",
+                new MockMultipartFile("file", "project.zip", "application/zip", output.toByteArray())
+        );
+    }
+
+    private ProjectPackageDto.ImportJobStatus awaitImportJob(String workspaceId, String jobId) {
+        return await()
+                .atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(50))
+                .until(
+                        () -> projectPackageImportJobService.getStatus(workspaceId, "user-1", jobId),
+                        status -> status.state() != ProjectPackageDto.ImportJobState.RUNNING
+                );
     }
 
     @Test

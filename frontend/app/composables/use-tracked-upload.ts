@@ -22,7 +22,7 @@ type TrackedFormUploadOptions = TrackedUploadBaseOptions & {
 }
 
 type TrackedProcessingOptions<T> = TrackedUploadBaseOptions & {
-  task: () => Promise<T>
+  task: (reportProgress: (completedItems: number, totalItems: number) => void) => Promise<T>
 }
 
 let trackedUploadCounter = 0
@@ -200,8 +200,18 @@ export function useTrackedUpload() {
     options.onStageChange?.('processing')
     options.onProgress?.(100)
 
+    const reportProgress = (completedItems: number, totalItems: number) => {
+      uploadStore.updateUploadProgress(sessionId, {
+        processingCompletedItems: completedItems,
+        processingTotalItems: totalItems,
+        processingProgressPercent: totalItems > 0
+          ? Math.max(0, Math.min(100, Math.round((completedItems / totalItems) * 100)))
+          : 0
+      })
+    }
+
     try {
-      const result = await options.task()
+      const result = await options.task(reportProgress)
       uploadStore.updateUploadProgress(sessionId, {
         processedFiles: options.files.length,
         progressPercent: 100

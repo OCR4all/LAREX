@@ -268,6 +268,23 @@ public class ProjectPackageDto {
     ) {
     }
 
+    public enum ImportJobState {
+        RUNNING,
+        COMPLETED,
+        FAILED
+    }
+
+    public record ImportJobStatus(
+            String jobId,
+            ImportJobState state,
+            int importedPages,
+            int totalPages,
+            ImportResult result,
+            String message,
+            String code
+    ) {
+    }
+
     public record ReleaseSummaryResponse(
             String id,
             Integer versionNumber,
