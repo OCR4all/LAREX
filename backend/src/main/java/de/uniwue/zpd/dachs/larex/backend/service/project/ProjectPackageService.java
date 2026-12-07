@@ -681,6 +681,14 @@ public class ProjectPackageService {
             String workspaceId,
             String userId,
             ProjectPackageDto.ImportOptions options) throws IOException {
+        ClaimedPackagePreview claimed = claimPreviewedProjectPackage(workspaceId, userId, options);
+        return importClaimedProjectPackage(claimed, options, ImportProgressListener.NONE);
+    }
+
+    public ClaimedPackagePreview claimPreviewedProjectPackage(
+            String workspaceId,
+            String userId,
+            ProjectPackageDto.ImportOptions options) {
         workspaceAccessService.requireAdminAccess(workspaceId, userId);
         if (options == null || options.previewToken() == null || options.previewToken().isBlank()) {
             throw new IllegalArgumentException("Project package preview token is required");
@@ -699,13 +707,30 @@ public class ProjectPackageService {
                     "Project package preview has expired or is already being imported"
             );
         }
+        return new ClaimedPackagePreview(options.previewToken(), session);
+    }
 
+    @Transactional(rollbackFor = Exception.class)
+    public ProjectPackageDto.ImportResult importClaimedProjectPackage(
+            ClaimedPackagePreview claimed,
+            ProjectPackageDto.ImportOptions options,
+            ImportProgressListener progressListener) throws IOException {
         try {
-            return importValidatedProjectPackage(workspaceId, userId, session.importedPackage(), options);
+            return importValidatedProjectPackage(
+                    claimed.session().workspaceId(),
+                    claimed.session().userId(),
+                    claimed.session().importedPackage(),
+                    options,
+                    progressListener
+            );
         } finally {
-            importPreviewCache.invalidate(options.previewToken());
-            session.finish();
+            releaseClaimedProjectPackage(claimed);
         }
+    }
+
+    public void releaseClaimedProjectPackage(ClaimedPackagePreview claimed) {
+        importPreviewCache.invalidate(claimed.previewToken());
+        claimed.session().finish();
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -722,7 +747,7 @@ public class ProjectPackageService {
                                                                        InputStream packageStream) throws IOException {
         try (ProjectPackageArchiveService.ImportedPackage importedPackage =
                      projectPackageArchiveService.extractAndValidate(packageStream)) {
-            return importValidatedProjectPackage(workspaceId, userId, importedPackage, null);
+            return importValidatedProjectPackage(workspaceId, userId, importedPackage, null, ImportProgressListener.NONE);
         }
     }
 
@@ -730,7 +755,8 @@ public class ProjectPackageService {
             String workspaceId,
             String userId,
             ProjectPackageArchiveService.ImportedPackage importedPackage,
-            ProjectPackageDto.ImportOptions requestedOptions) throws IOException {
+            ProjectPackageDto.ImportOptions requestedOptions,
+            ImportProgressListener progressListener) throws IOException {
         validateSingleXmlHeadPerPage(importedPackage);
         ProjectPackageDto.ImportOptions options = requestedOptions == null
                 ? new ProjectPackageDto.ImportOptions(
@@ -799,7 +825,8 @@ public class ProjectPackageService {
                     importedPackage,
                     project,
                     userId,
-                    createdStoragePaths
+                    createdStoragePaths,
+                    progressListener
             );
             if (replaceExisting) {
                 replaceExistingProject(
@@ -1260,11 +1287,14 @@ public class ProjectPackageService {
     private ImportCounts importPagesAndFiles(ProjectPackageArchiveService.ImportedPackage importedPackage,
                                              Project project,
                                              String userId,
-                                             List<String> createdStoragePaths) throws IOException {
+                                             List<String> createdStoragePaths,
+                                             ImportProgressListener progressListener) throws IOException {
         int imageCount = 0;
         int xmlCount = 0;
         int versionCount = 0;
         int index = 0;
+        int totalPages = importedPackage.pages().size();
+        progressListener.pagesImported(0, totalPages);
         for (ProjectPackageArchiveService.ImportedPage importedPage : importedPackage.pages()) {
             ProjectPackageDto.PageDescriptor descriptor = importedPage.descriptor();
             if (safeList(descriptor.xml()).size() > 1) {
@@ -1391,6 +1421,7 @@ public class ProjectPackageService {
                 xmlCount++;
             }
             index++;
+            progressListener.pagesImported(index, totalPages);
         }
         return new ImportCounts(index, imageCount, xmlCount, versionCount);
     }
@@ -2265,6 +2296,36 @@ public class ProjectPackageService {
             Map<ToolkitPackageDto.ToolkitType, String> targetIds,
             List<String> warnings
     ) {
+    }
+
+    @FunctionalInterface
+    public interface ImportProgressListener {
+        ImportProgressListener NONE = (importedPages, totalPages) -> {
+        };
+
+        void pagesImported(int importedPages, int totalPages);
+    }
+
+    public static final class ClaimedPackagePreview {
+        private final String previewToken;
+        private final PackagePreviewSession session;
+
+        private ClaimedPackagePreview(String previewToken, PackagePreviewSession session) {
+            this.previewToken = previewToken;
+            this.session = session;
+        }
+
+        public int pageCount() {
+            return session.importedPackage().pages().size();
+        }
+
+        private String previewToken() {
+            return previewToken;
+        }
+
+        private PackagePreviewSession session() {
+            return session;
+        }
     }
 
     private static final class PackagePreviewSession {

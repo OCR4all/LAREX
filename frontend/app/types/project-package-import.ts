@@ -63,3 +63,15 @@ export type ProjectPackageImportResult = {
   warnings: string[]
   toolkitTargetIds: Partial<Record<ProjectPackageToolkitType, string>>
 }
+
+export type ProjectPackageImportJobState = 'RUNNING' | 'COMPLETED' | 'FAILED'
+
+export type ProjectPackageImportJobStatus = {
+  jobId: string
+  state: ProjectPackageImportJobState
+  importedPages: number
+  totalPages: number
+  result: ProjectPackageImportResult | null
+  message: string | null
+  code: string | null
+}

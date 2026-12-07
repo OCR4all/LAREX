@@ -1536,13 +1536,11 @@ async function handleProjectPackageImport(event: Event) {
       title: 'Importing project package',
       workspaceId,
       files: [{ file }],
-      task: async () => await $fetch<ProjectPackageImportResult>(
-        `/api/workspaces/${workspaceId}/projects/import-package/confirm`,
-        {
-          method: 'POST',
-          body: options
-        }
-      )
+      task: async reportProgress => await runProjectPackageImportJob({
+        workspaceId,
+        importOptions: options,
+        onProgress: reportProgress
+      })
     })
     toast.add({
       title: 'Project package imported',
