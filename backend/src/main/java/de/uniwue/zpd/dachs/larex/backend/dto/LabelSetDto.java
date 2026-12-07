@@ -145,8 +145,7 @@ public class LabelSetDto {
                         Meta meta,
 
                         @NotNull(message = "Labels is required")
-                        @Valid
-                        List<Label> labels
+                        List<@Valid Label> labels
     ) {}
 
     public record Response(

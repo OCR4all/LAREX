@@ -15,8 +15,7 @@ public class UploadSessionDto {
 
     public record CreateSessionRequest(
             @NotEmpty(message = "Files list is required")
-            @Valid
-            List<FileMetadata> files
+            List<@Valid FileMetadata> files
     ) {}
 
     public record FileMetadata(

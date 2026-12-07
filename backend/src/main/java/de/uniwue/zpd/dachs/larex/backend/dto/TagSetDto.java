@@ -40,8 +40,7 @@ public class TagSetDto {
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "Color must be a hex string like #RRGGBB")
             String color,
 
-            @Valid
-            List<TagNode> children
+            List<@Valid TagNode> children
     ) {}
 
     @JsonIgnoreProperties(ignoreUnknown = false)
@@ -51,8 +50,7 @@ public class TagSetDto {
             Meta meta,
 
             @NotNull(message = "Tags is required")
-            @Valid
-            List<TagNode> tags
+            List<@Valid TagNode> tags
     ) {}
 
     public record Response(
