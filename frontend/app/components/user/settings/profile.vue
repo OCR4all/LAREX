@@ -47,14 +47,6 @@ const form = reactive({
 
 const imageUploadRef = ref<HTMLInputElement>()
 
-const extractErrorMessage = (error: unknown, fallback: string) => {
-  if (typeof error === 'object' && error !== null) {
-    const candidate = error as { data?: { message?: string, error?: string }, message?: string }
-    return candidate.data?.message || candidate.data?.error || candidate.message || fallback
-  }
-  return fallback
-}
-
 const refreshSessionProfile = async () => {
   await $fetch('/api/auth/refresh-profile', {
     method: 'POST'
@@ -127,7 +119,7 @@ const saveProfile = async () => {
     console.error('Failed to update profile:', error)
     toast.add({
       title: 'Failed to update profile',
-      description: extractErrorMessage(error, 'An unexpected error occurred'),
+      description: extractApiErrorMessage(error, 'An unexpected error occurred'),
       color: 'error'
     })
   } finally {
@@ -191,7 +183,7 @@ const handleImageUpload = async (event: Event) => {
     console.error('Failed to upload image:', error)
     toast.add({
       title: 'Upload failed',
-      description: extractErrorMessage(error, 'Failed to upload image'),
+      description: extractApiErrorMessage(error, 'Failed to upload image'),
       color: 'error'
     })
   } finally {

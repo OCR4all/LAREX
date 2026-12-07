@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.exception;
 
+import de.uniwue.zpd.dachs.larex.backend.util.ByteSizes;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import de.uniwue.zpd.dachs.larex.backend.dto.ErrorResponseDto;
@@ -17,6 +18,7 @@ import java.io.StringWriter;
 import java.util.LinkedHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
@@ -31,6 +33,9 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.util.unit.DataSize;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -85,14 +90,32 @@ public class GlobalExceptionHandler {
     private final ErrorEventService errorEventService;
     private final ErrorEventContextResolver errorEventContextResolver;
     private final ObjectMapper objectMapper;
+    private final DataSize maxUploadFileSize;
+    private final DataSize maxUploadRequestSize;
 
     public GlobalExceptionHandler(
             ErrorEventService errorEventService,
             ErrorEventContextResolver errorEventContextResolver,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${spring.servlet.multipart.max-file-size:#{null}}") DataSize maxUploadFileSize,
+            @Value("${spring.servlet.multipart.max-request-size:#{null}}") DataSize maxUploadRequestSize) {
         this.errorEventService = errorEventService;
         this.errorEventContextResolver = errorEventContextResolver;
         this.objectMapper = objectMapper;
+        this.maxUploadFileSize = maxUploadFileSize;
+        this.maxUploadRequestSize = maxUploadRequestSize;
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponseDto> handleMaxUploadSizeExceeded(
+            MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        String message = "The upload is larger than this server accepts" + describeUploadLimits()
+                + ". Upload a smaller file or ask an administrator to raise the upload limit.";
+        String errorId = captureEvent(request, HttpStatus.CONTENT_TOO_LARGE.value(), "Upload Too Large",
+                message, "UPLOAD_TOO_LARGE", ex, null, true);
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(new ErrorResponseDto(
+                HttpStatus.CONTENT_TOO_LARGE.value(), "Upload Too Large", message,
+                request.getRequestURI(), "UPLOAD_TOO_LARGE", errorId));
     }
 
     /**
@@ -522,6 +545,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponseDto> handleGenericException(
             Exception ex, HttpServletRequest request, HttpServletResponse response) {
+        if (ex instanceof ErrorResponse errorResponse && !response.isCommitted()) {
+            return handleErrorResponse(ex, errorResponse, request, response);
+        }
 
         // Log the full exception for debugging
         logger.error("Unexpected error at {}: {}", request.getRequestURI(), ex.getMessage(), ex);
@@ -556,6 +582,46 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(errorResponse);
+    }
+
+    private ResponseEntity<ErrorResponseDto> handleErrorResponse(
+            Exception ex, ErrorResponse errorResponse, HttpServletRequest request, HttpServletResponse response) {
+        response.resetBuffer();
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, null);
+        response.setHeader(HttpHeaders.CONTENT_LENGTH, null);
+        int status = errorResponse.getStatusCode().value();
+        HttpStatus resolved = HttpStatus.resolve(status);
+        String error = resolved != null ? resolved.getReasonPhrase() : "Error";
+        String detail = errorResponse.getBody().getDetail();
+        String message = detail != null && !detail.isBlank() ? detail : error;
+        if (status >= 500) {
+            logger.error("Request failed at {}: {}", request.getRequestURI(), message, ex);
+        } else {
+            logger.debug("Request rejected at {} with {}: {}", request.getRequestURI(), status, message);
+        }
+        String errorId = captureEvent(request, status, error, message, null, ex, null,
+                resolved != null && shouldPersist(resolved));
+        return ResponseEntity.status(status)
+                .headers(errorResponse.getHeaders())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ErrorResponseDto(status, error, message, request.getRequestURI(), (String) null, errorId));
+    }
+
+    private String describeUploadLimits() {
+        if (maxUploadFileSize == null && maxUploadRequestSize == null) {
+            return "";
+        }
+        if (maxUploadRequestSize == null) {
+            return " (" + ByteSizes.format(maxUploadFileSize.toBytes()) + " per file)";
+        }
+        if (maxUploadFileSize == null) {
+            return " (" + ByteSizes.format(maxUploadRequestSize.toBytes()) + " per upload)";
+        }
+        if (maxUploadFileSize.toBytes() >= maxUploadRequestSize.toBytes()) {
+            return " (up to " + ByteSizes.format(maxUploadRequestSize.toBytes()) + ")";
+        }
+        return " (" + ByteSizes.format(maxUploadFileSize.toBytes()) + " per file, "
+                + ByteSizes.format(maxUploadRequestSize.toBytes()) + " per upload)";
     }
 
     /**

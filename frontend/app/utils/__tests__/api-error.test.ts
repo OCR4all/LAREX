@@ -89,6 +89,13 @@ describe('api-error utils', () => {
     })
   })
 
+  it('explains a proxy 413 that carries no API payload', () => {
+    expect(extractApiErrorDetails({ data: null, statusCode: 413 }, 'Upload failed (413)')).toMatchObject({
+      status: 413,
+      code: 'UPLOAD_TOO_LARGE'
+    })
+  })
+
   it('builds a support-ready clipboard payload without blank lines', () => {
     expect(buildApiErrorClipboardPayload({
       message: 'Workspace already exists',

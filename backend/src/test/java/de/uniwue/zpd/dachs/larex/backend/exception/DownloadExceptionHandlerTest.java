@@ -26,7 +26,7 @@ class DownloadExceptionHandlerTest {
     void committedDownloadFailureDoesNotTryToAppendJsonToBinaryResponse() throws Exception {
         var mvc = standaloneSetup(new FailingDownloadController())
                 .setControllerAdvice(new GlobalExceptionHandler(mock(ErrorEventService.class),
-                        mock(ErrorEventContextResolver.class), new ObjectMapper()))
+                        mock(ErrorEventContextResolver.class), new ObjectMapper(), null, null))
                 .build();
         MvcResult pending = mvc.perform(get("/partial-download"))
                 .andExpect(request().asyncStarted()).andReturn();
@@ -39,7 +39,7 @@ class DownloadExceptionHandlerTest {
     void uncommittedDownloadFailureReturnsJsonInsteadOfASecondSerializationError() throws Exception {
         var mvc = standaloneSetup(new FailingDownloadController())
                 .setControllerAdvice(new GlobalExceptionHandler(mock(ErrorEventService.class),
-                        mock(ErrorEventContextResolver.class), new ObjectMapper()))
+                        mock(ErrorEventContextResolver.class), new ObjectMapper(), null, null))
                 .build();
         MvcResult pending = mvc.perform(get("/download"))
                 .andExpect(request().asyncStarted()).andReturn();

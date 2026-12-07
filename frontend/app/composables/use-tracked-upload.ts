@@ -139,7 +139,7 @@ export function useTrackedUpload() {
       }
 
       xhr.onerror = () => {
-        const error = new Error('Upload failed')
+        const error = new Error('Upload failed: the connection to the server was interrupted. The file may exceed the server upload limit, or the network dropped.')
         uploadStore.updateUploadProgress(sessionId, {
           failedFiles: options.files.length
         })

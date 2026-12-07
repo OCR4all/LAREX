@@ -3,6 +3,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const STORAGE_QUOTA_FALLBACK_MESSAGE = 'Uploads are blocked because this workspace has exceeded its storage quota. Remove data or ask an admin to increase the quota.'
+const UPLOAD_TOO_LARGE_FALLBACK_MESSAGE = 'The upload is larger than this server accepts. Upload a smaller file or ask an administrator to raise the upload limit.'
 
 export interface ApiErrorDetails {
   timestamp?: string
@@ -94,6 +95,10 @@ export function extractApiErrorDetails(error: unknown, fallback: string): ApiErr
 
   if (isStorageQuotaError(error)) {
     return { message: STORAGE_QUOTA_FALLBACK_MESSAGE, status: 507, code: 'STORAGE_QUOTA_EXCEEDED' }
+  }
+
+  if (getApiErrorStatus(errorRecord) === 413) {
+    return { message: UPLOAD_TOO_LARGE_FALLBACK_MESSAGE, status: 413, code: 'UPLOAD_TOO_LARGE' }
   }
 
   if (error instanceof Error && error.message.trim()) {

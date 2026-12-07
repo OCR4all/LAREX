@@ -32,7 +32,7 @@ class ActionRunFailedExceptionHandlerTest {
         var mvc = MockMvcBuilders.standaloneSetup(new PublicActionMachineController(
                         service, mock(ActionPublicBaseUrlService.class), mock(UploadPathService.class),
                         mock(de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService.class)))
-                .setControllerAdvice(new GlobalExceptionHandler(errorEvents, mock(ErrorEventContextResolver.class), new ObjectMapper()))
+                .setControllerAdvice(new GlobalExceptionHandler(errorEvents, mock(ErrorEventContextResolver.class), new ObjectMapper(), null, null))
                 .build();
 
         mvc.perform(multipart("/public/actions/runs/run-1/results")

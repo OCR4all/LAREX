@@ -29,7 +29,7 @@ class ActionScopeLockedExceptionHandlerTest {
         when(service.startRun(any(), any(), any(), any(), any())).thenThrow(new ActionScopeLockedException(message));
         var mvc = MockMvcBuilders.standaloneSetup(new ActionProjectController(service, mock(ActionPublicBaseUrlService.class)))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
-                .setControllerAdvice(new GlobalExceptionHandler(errorEvents, mock(ErrorEventContextResolver.class), new ObjectMapper()))
+                .setControllerAdvice(new GlobalExceptionHandler(errorEvents, mock(ErrorEventContextResolver.class), new ObjectMapper(), null, null))
                 .build();
 
         mvc.perform(post("/workspaces/workspace/actions/projects/project/runs")
