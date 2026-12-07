@@ -8,8 +8,8 @@ spring:
     multipart:
       enabled: true
       location: ${larex.upload.temp-directory:${file.upload-dir}/temp}
-      max-file-size: ${LAREX_ACTION_RESULT_MAX_FILE_BYTES:104857600}
-      max-request-size: ${LAREX_ACTION_RESULT_MAX_TOTAL_BYTES:503316480}
+      max-file-size: ${LAREX_UPLOAD_MAX_FILE_BYTES:10737418240}
+      max-request-size: ${LAREX_UPLOAD_MAX_REQUEST_BYTES:10737418240}
   datasource:
     url: jdbc:postgresql://postgres:5432/${POSTGRES_DB:larex_backend}
     username: ${POSTGRES_USER}
@@ -57,14 +57,14 @@ larex:
     user-provisioning-mode: ${LAREX_USER_PROVISIONING_MODE:LOCAL}
   project-packages:
     archive:
-      max-archive-bytes: ${LAREX_PROJECT_PACKAGE_MAX_ARCHIVE_BYTES:134217728}
+      max-archive-bytes: ${LAREX_PROJECT_PACKAGE_MAX_ARCHIVE_BYTES:10737418240}
       max-entries: ${LAREX_PROJECT_PACKAGE_MAX_ENTRIES:100000}
       max-entry-bytes: ${LAREX_PROJECT_PACKAGE_MAX_ENTRY_BYTES:536870912}
-      max-total-bytes: ${LAREX_PROJECT_PACKAGE_MAX_TOTAL_BYTES:2147483648}
+      max-total-bytes: ${LAREX_PROJECT_PACKAGE_MAX_TOTAL_BYTES:17179869184}
       max-descriptor-bytes: ${LAREX_PROJECT_PACKAGE_MAX_DESCRIPTOR_BYTES:16777216}
       max-compression-ratio: ${LAREX_PROJECT_PACKAGE_MAX_COMPRESSION_RATIO:200}
     preview:
-      max-cached-bytes: ${LAREX_PROJECT_PACKAGE_PREVIEW_MAX_CACHED_BYTES:4294967296}
+      max-cached-bytes: ${LAREX_PROJECT_PACKAGE_PREVIEW_MAX_CACHED_BYTES:34359738368}
       max-sessions: ${LAREX_PROJECT_PACKAGE_PREVIEW_MAX_SESSIONS:64}
       expire-after-minutes: ${LAREX_PROJECT_PACKAGE_PREVIEW_EXPIRE_MINUTES:30}
   upload:

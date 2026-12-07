@@ -24,7 +24,7 @@ public class ProjectPackageProperties {
     public static class Archive {
 
         @Min(1)
-        private long maxArchiveBytes = 134_217_728L;
+        private long maxArchiveBytes = 10_737_418_240L;
 
         @Min(1)
         private int maxEntries = 100_000;
@@ -33,7 +33,7 @@ public class ProjectPackageProperties {
         private long maxEntryBytes = 536_870_912L;
 
         @Min(1)
-        private long maxTotalBytes = 2_147_483_648L;
+        private long maxTotalBytes = 17_179_869_184L;
 
         @Min(1)
         private long maxDescriptorBytes = 16_777_216L;
@@ -104,7 +104,7 @@ public class ProjectPackageProperties {
     public static class Preview {
 
         @Min(1)
-        private long maxCachedBytes = 4_294_967_296L;
+        private long maxCachedBytes = 34_359_738_368L;
 
         @Min(1)
         private int maxSessions = 64;

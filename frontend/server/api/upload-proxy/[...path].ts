@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     return await proxyRequest(event, targetUrl, {
+      streamRequest: true,
       headers: {
         'Authorization': `Bearer ${updatedSession.secure?.accessToken}`,
         'host': undefined,

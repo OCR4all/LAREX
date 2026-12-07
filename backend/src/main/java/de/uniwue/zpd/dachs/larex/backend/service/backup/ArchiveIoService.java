@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.backup;
 
+import de.uniwue.zpd.dachs.larex.backend.util.ByteSizes;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 
@@ -242,13 +243,13 @@ public class ArchiveIoService {
         }
         if (declaredSize > limits.maxEntryBytes()) {
             throw archiveLimitExceeded(
-                    "Archive entry exceeds the allowed size of " + limits.maxEntryBytes()
-                            + " bytes: " + entryName
+                    "Archive entry exceeds the allowed size of " + ByteSizes.format(limits.maxEntryBytes())
+                            + ": " + entryName
             );
         }
         if (declaredSize > limits.maxTotalBytes() - totalExtractedBytes) {
             throw archiveLimitExceeded(
-                    "Archive exceeds the allowed extracted size of " + limits.maxTotalBytes() + " bytes"
+                    "Archive exceeds the allowed extracted size of " + ByteSizes.format(limits.maxTotalBytes())
             );
         }
     }
@@ -268,14 +269,14 @@ public class ArchiveIoService {
                 }
                 if (read > limits.maxEntryBytes() - entryBytes) {
                     throw archiveLimitExceeded(
-                            "Archive entry exceeds the allowed size of " + limits.maxEntryBytes()
-                                    + " bytes: " + entryName
+                            "Archive entry exceeds the allowed size of " + ByteSizes.format(limits.maxEntryBytes())
+                                    + ": " + entryName
                     );
                 }
                 if (read > limits.maxTotalBytes() - totalExtractedBytes - entryBytes) {
                     throw archiveLimitExceeded(
                             "Archive exceeds the allowed extracted size of "
-                                    + limits.maxTotalBytes() + " bytes"
+                                    + ByteSizes.format(limits.maxTotalBytes())
                     );
                 }
                 output.write(buffer, 0, read);
@@ -414,7 +415,7 @@ public class ArchiveIoService {
         private void addBytes(int count) {
             if (count > maxBytes - bytesRead) {
                 throw new IllegalArgumentException(
-                        "Archive exceeds the allowed compressed size of " + maxBytes + " bytes"
+                        "Archive exceeds the allowed compressed size of " + ByteSizes.format(maxBytes)
                 );
             }
             bytesRead += count;

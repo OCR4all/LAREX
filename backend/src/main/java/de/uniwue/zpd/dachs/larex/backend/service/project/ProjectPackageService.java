@@ -1,5 +1,6 @@
 package de.uniwue.zpd.dachs.larex.backend.service.project;
 
+import de.uniwue.zpd.dachs.larex.backend.util.ByteSizes;
 import de.uniwue.zpd.dachs.larex.backend.service.image.source.LinkedImageMaterializer;
 import de.uniwue.zpd.dachs.larex.backend.service.image.source.PageImageSourceService;
 import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceLinkedImagesService;
@@ -603,7 +604,7 @@ public class ProjectPackageService {
             if (importedPackage.extractedBytes() > maxPreviewCacheBytes) {
                 throw new IllegalArgumentException(
                         "Project package exceeds the pending preview storage limit of "
-                                + maxPreviewCacheBytes + " bytes"
+                                + ByteSizes.format(maxPreviewCacheBytes)
                 );
             }
             ProjectPackageDto.PackageManifest manifest = importedPackage.manifest();
