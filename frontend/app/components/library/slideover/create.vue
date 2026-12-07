@@ -825,25 +825,31 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         </template>
 
         <template #footer>
-          <UButton @click="() => { editorOverridesOpen = false }">
+          <UiDialogAction shortcut="primary" @click="() => { editorOverridesOpen = false }">
             Done
-          </UButton>
+          </UiDialogAction>
         </template>
       </UiResponsiveSlideover>
     </template>
     <template #footer>
       <div class="flex justify-end gap-1 pt-4">
-        <UButton color="neutral" variant="ghost" @click="emit('close', false)">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="emit('close', false)"
+        >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           type="submit"
           :form="formId"
           variant="solid"
           icon="i-lucide-package-plus"
         >
           Submit
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

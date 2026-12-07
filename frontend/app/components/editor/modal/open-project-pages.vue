@@ -305,12 +305,22 @@ function close() {
           {{ selectedCount }} project{{ selectedCount === 1 ? '' : 's' }} selected
         </div>
         <div class="flex items-center gap-2">
-          <UButton color="neutral" variant="ghost" @click="close">
+          <UiDialogAction
+            shortcut="cancel"
+            color="neutral"
+            variant="ghost"
+            @click="close"
+          >
             Cancel
-          </UButton>
-          <UButton color="primary" :disabled="selectedCount === 0" @click="submit">
+          </UiDialogAction>
+          <UiDialogAction
+            shortcut="primary"
+            color="primary"
+            :disabled="selectedCount === 0"
+            @click="submit"
+          >
             Open in Editor
-          </UButton>
+          </UiDialogAction>
         </div>
       </div>
     </template>

@@ -1250,55 +1250,61 @@ function submitCurrentStep() {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton
+        <UiDialogAction
           v-if="currentStep === 'source'"
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           @click="close(false)"
         >
           Cancel
-        </UButton>
+        </UiDialogAction>
 
-        <UButton
+        <UiDialogAction
           v-if="currentStep === 'preview'"
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           @click="resetPreview"
         >
           Back
-        </UButton>
+        </UiDialogAction>
 
-        <UButton
+        <UiDialogAction
           v-if="currentStep === 'running'"
+          shortcut="discard"
           color="warning"
           variant="ghost"
           :loading="isCancelling"
           @click="cancelImport"
         >
           Cancel Import
-        </UButton>
+        </UiDialogAction>
 
-        <UButton
+        <UiDialogAction
           v-if="currentStep === 'done' && (job?.failedCanvases ?? 0) > 0"
+          shortcut="secondary"
           color="neutral"
           variant="ghost"
           :loading="isRetryingFailedImport"
           @click="retryFailedImport"
         >
           Retry Failed
-        </UButton>
+        </UiDialogAction>
 
-        <UButton
+        <UiDialogAction
           v-if="currentStep === 'done'"
+          shortcut="cancel"
           color="primary"
           variant="solid"
           @click="close(shouldRefreshProjectPages())"
         >
           Close
-        </UButton>
+        </UiDialogAction>
 
-        <UButton
+        <UiDialogAction
           v-if="currentStep === 'source'"
+          shortcut="primary"
           type="submit"
           :form="formId"
           color="primary"
@@ -1307,20 +1313,22 @@ function submitCurrentStep() {
           :disabled="(sourceMode === 'url' && !manifestUrl.trim()) || (sourceMode === 'file' && !manifestFile)"
         >
           Preview Import
-        </UButton>
+        </UiDialogAction>
 
-        <UButton
+        <UiDialogAction
           v-if="currentStep === 'preview' && isPreviewRunning"
+          shortcut="primary"
           color="primary"
           variant="solid"
           :loading="true"
           disabled
         >
           Preparing Preview
-        </UButton>
+        </UiDialogAction>
 
-        <UButton
+        <UiDialogAction
           v-if="currentStep === 'preview' && isPreviewReady"
+          shortcut="primary"
           type="submit"
           :form="formId"
           color="primary"
@@ -1329,7 +1337,7 @@ function submitCurrentStep() {
           :disabled="!hasImportableCanvases || selectedImportableCanvasCount === 0"
         >
           Start Import
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

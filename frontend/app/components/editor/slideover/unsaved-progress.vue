@@ -65,27 +65,30 @@ const hiddenCount = computed(() => Math.max(0, props.pages.length - visiblePages
 
     <template #footer>
       <div class="flex justify-center gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           @click="emit('close', 'cancel')"
         >
           {{ cancelLabel }}
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="discard"
           :color="discardColor"
           variant="subtle"
           @click="emit('close', 'discard')"
         >
           {{ discardLabel }}
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           :color="confirmColor"
           variant="solid"
           @click="emit('close', 'save')"
         >
           {{ confirmLabel }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

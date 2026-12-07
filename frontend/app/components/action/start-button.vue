@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import type { DialogActionShortcut } from '@/utils/dialog-actions'
+
 withDefaults(defineProps<{
+  shortcut?: DialogActionShortcut | null
   disabled?: boolean
   loading?: boolean
   loadingLabel?: string
@@ -14,7 +17,8 @@ const arrowOpacities = [1, 0.75, 0.5, 0.3, 0.15]
 </script>
 
 <template>
-  <UButton
+  <UiDialogAction
+    :shortcut="shortcut"
     type="button"
     class="action-start-button relative max-w-full shadow-none inset-shadow-none hover:bg-primary active:bg-primary"
     :disabled="disabled || loading"
@@ -67,7 +71,7 @@ const arrowOpacities = [1, 0.75, 0.5, 0.3, 0.15]
       <template v-if="loading">{{ loadingLabel }}</template>
       <slot v-else>Start Action</slot>
     </span>
-  </UButton>
+  </UiDialogAction>
 </template>
 
 <style scoped>

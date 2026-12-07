@@ -112,15 +112,17 @@ const targetItems = computed<DeleteSlideoverItem[]>(() => {
 
     <template #footer>
       <div class="flex justify-center gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           :disabled="loading"
           @click="emit('close', false)"
         >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           color="error"
           variant="solid"
           icon="i-lucide-trash"
@@ -129,7 +131,7 @@ const targetItems = computed<DeleteSlideoverItem[]>(() => {
           @click="emit('close', true)"
         >
           {{ computedButtonLabel }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

@@ -36,7 +36,8 @@ const title = computed(() => `${props.pages.length} page${props.pages.length ===
     </template>
 
     <template #footer>
-      <UButton
+      <UiDialogAction
+        shortcut="cancel"
         label="Close"
         color="neutral"
         variant="outline"

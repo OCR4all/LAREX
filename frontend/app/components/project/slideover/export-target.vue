@@ -844,14 +844,16 @@ function optionalTextIndex(value: number | string | undefined): number | undefin
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           @click="emit('close', null)"
         >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           type="submit"
           :form="formId"
           color="primary"
@@ -859,7 +861,7 @@ function optionalTextIndex(value: number | string | undefined): number | undefin
           :disabled="!isArchiveMode && !selectedFormat"
         >
           {{ props.confirmLabel }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

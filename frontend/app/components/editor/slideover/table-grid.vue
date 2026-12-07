@@ -103,12 +103,22 @@ const cancel = () => emit('close', null)
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="cancel">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="cancel"
+        >
           Cancel
-        </UButton>
-        <UButton type="submit" :form="formId" :disabled="!canSave">
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
+          type="submit"
+          :form="formId"
+          :disabled="!canSave"
+        >
           Create
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

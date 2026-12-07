@@ -229,17 +229,23 @@ async function runRulesetValidation() {
     </template>
 
     <template #footer>
-      <UButton color="neutral" variant="ghost" @click="emit('close', Boolean(result))">
+      <UiDialogAction
+        shortcut="cancel"
+        color="neutral"
+        variant="ghost"
+        @click="emit('close', Boolean(result))"
+      >
         Close
-      </UButton>
-      <UButton
+      </UiDialogAction>
+      <UiDialogAction
+        shortcut="primary"
         icon="i-lucide-play"
         :loading="isRunning"
         :disabled="!selectedRulesetId || isRunning"
         @click="runRulesetValidation"
       >
         {{ result ? 'Run again' : 'Validate all pages' }}
-      </UButton>
+      </UiDialogAction>
     </template>
   </UiResponsiveSlideover>
 </template>

@@ -243,10 +243,16 @@ async function submit() {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="emit('close', null)">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="emit('close', null)"
+        >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           type="submit"
           :form="formId"
           color="primary"
@@ -255,7 +261,7 @@ async function submit() {
           :disabled="hasInvalidPrefix || isQuotaCheckDisabled || isRecalculating"
         >
           {{ submitLabel }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

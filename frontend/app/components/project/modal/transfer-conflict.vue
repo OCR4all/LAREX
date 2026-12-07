@@ -153,16 +153,22 @@ onBeforeUnmount(() => {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="cancel">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="cancel"
+        >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           icon="i-lucide-pencil"
           :disabled="!canRename"
           @click="rename"
         >
           Rename
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

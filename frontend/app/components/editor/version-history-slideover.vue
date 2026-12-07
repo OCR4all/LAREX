@@ -178,13 +178,14 @@ function handleCompare(version: PageXmlVersion) {
 
     <template #footer>
       <div class="flex justify-center">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           @click="emit('close', 'closed')"
         >
           Close
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

@@ -81,12 +81,17 @@ onBeforeUnmount(() => {
       </UFormField>
     </template>
     <template #footer>
-      <UButton color="neutral" variant="ghost" @click="emit('close', null)">
+      <UiDialogAction
+        shortcut="cancel"
+        color="neutral"
+        variant="ghost"
+        @click="emit('close', null)"
+      >
         Cancel
-      </UButton>
-      <UButton :disabled="status !== 'available'" @click="continueTransfer">
+      </UiDialogAction>
+      <UiDialogAction shortcut="primary" :disabled="status !== 'available'" @click="continueTransfer">
         Continue
-      </UButton>
+      </UiDialogAction>
     </template>
   </UiResponsiveSlideover>
 </template>

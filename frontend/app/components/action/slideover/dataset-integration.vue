@@ -412,15 +412,17 @@ onMounted(load)
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           :disabled="starting"
           @click="emit('close', changed)"
         >
           Close
-        </UButton>
+        </UiDialogAction>
         <ActionStartButton
+          shortcut="primary"
           :disabled="!canStart"
           :loading="starting"
           @click="start"

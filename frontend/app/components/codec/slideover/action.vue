@@ -1181,10 +1181,16 @@ function closeWithResult() {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="emit('close', null)">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="emit('close', null)"
+        >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          :shortcut="generateResult || validateResult ? 'secondary' : 'primary'"
           type="submit"
           :form="formId"
           color="neutral"
@@ -1193,14 +1199,15 @@ function closeWithResult() {
           :loading="isSubmitting"
         >
           {{ runButtonLabel }}
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
           v-if="generateResult || validateResult"
+          shortcut="primary"
           color="primary"
           @click="closeWithResult"
         >
           Done
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

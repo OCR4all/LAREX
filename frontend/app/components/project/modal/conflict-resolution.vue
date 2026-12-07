@@ -286,14 +286,16 @@ const successfulUploads = computed(() => {
 
     <template #footer>
       <div class="flex gap-x-1 w-full justify-end">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           @click="cancelUpload"
         >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           type="submit"
           :form="formId"
           color="primary"
@@ -301,7 +303,7 @@ const successfulUploads = computed(() => {
           :loading="isResolving"
         >
           Resolve Conflicts
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UModal>

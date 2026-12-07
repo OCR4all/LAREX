@@ -603,14 +603,16 @@ async function saveEdit() {
       </template>
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
-          <UButton
+          <UiDialogAction
+            shortcut="cancel"
             label="Cancel"
             color="neutral"
             variant="outline"
             :disabled="adding"
             @click="addOpen = false"
           />
-          <UButton
+          <UiDialogAction
+            shortcut="primary"
             :label="`Add${selectedIds.length ? ` (${selectedIds.length})` : ''}`"
             :loading="adding"
             :disabled="!selectedIds.length"
@@ -664,14 +666,16 @@ async function saveEdit() {
       </template>
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
-          <UButton
+          <UiDialogAction
+            shortcut="cancel"
             label="Cancel"
             color="neutral"
             variant="outline"
             :disabled="!!editRow && pendingIds.includes(editRow.id)"
             @click="editOpen = false"
           />
-          <UButton
+          <UiDialogAction
+            shortcut="primary"
             label="Save"
             :loading="!!editRow && pendingIds.includes(editRow.id)"
             :disabled="!editRow || (editScope === 'PROJECTS' && !editProjectIds.length)"

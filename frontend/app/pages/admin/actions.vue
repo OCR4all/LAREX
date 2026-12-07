@@ -2215,23 +2215,25 @@ function lineColumnToOffset(source: string, line: number, column: number) {
 
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           :disabled="creatingEndpointSecret"
           @click="() => { isEndpointSecretSlideoverOpen = false }"
         >
           Close
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
           v-if="!recentEndpointSecretReveal"
+          shortcut="primary"
           icon="i-lucide-key-round"
           :loading="creatingEndpointSecret"
           :disabled="!canCreateEndpointSecret"
           @click="createEndpointSecret"
         >
           Generate Secret
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

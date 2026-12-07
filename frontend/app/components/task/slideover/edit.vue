@@ -497,7 +497,8 @@ function getDisplayName(user: UserProfile & { displayName?: string }) {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           data-tour="task-form-close"
           color="neutral"
           variant="outline"
@@ -505,8 +506,9 @@ function getDisplayName(user: UserProfile & { displayName?: string }) {
           @click="!isEditing && creationStep === 2 ? creationStep = 1 : emit('close')"
         >
           {{ !isEditing && creationStep === 2 ? 'Back' : 'Cancel' }}
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           type="submit"
           :form="formId"
           data-tour="task-form-save"
@@ -515,7 +517,7 @@ function getDisplayName(user: UserProfile & { displayName?: string }) {
           :disabled="isSubmitting"
         >
           {{ !isEditing && creationStep === 1 ? 'Next' : (isEditing ? 'Save' : 'Create Assignment') }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

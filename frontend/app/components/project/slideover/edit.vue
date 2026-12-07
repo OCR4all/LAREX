@@ -841,22 +841,24 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     </template>
 
     <template #footer>
-      <UButton
+      <UiDialogAction
+        shortcut="cancel"
         color="neutral"
         variant="ghost"
         :disabled="isSubmitting"
         @click="emit('close', false)"
       >
         Cancel
-      </UButton>
-      <UButton
+      </UiDialogAction>
+      <UiDialogAction
+        shortcut="primary"
         :form="formId"
         type="submit"
         icon="i-lucide-save"
         :loading="isSubmitting"
       >
         Save Changes
-      </UButton>
+      </UiDialogAction>
     </template>
   </UiResponsiveSlideover>
 </template>

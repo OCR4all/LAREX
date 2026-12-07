@@ -179,14 +179,16 @@ async function submit() {
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           label="Cancel"
           color="neutral"
           variant="ghost"
           :disabled="moving"
           @click="emit('close', null)"
         />
-        <UButton
+        <UiDialogAction
+          shortcut="primary"
           :label="preview?.overwrittenCount ? `${verb} ${transferCount} ${transferCount === 1 ? 'page' : 'pages'} · replace ${preview.overwrittenCount}` : `${verb} ${preview ? transferCount : pageIds.length} ${(preview ? transferCount : pageIds.length) === 1 ? 'page' : 'pages'}`"
           :color="preview?.overwrittenCount ? 'warning' : 'primary'"
           :icon="icon"

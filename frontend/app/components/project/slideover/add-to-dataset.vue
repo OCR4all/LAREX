@@ -607,10 +607,16 @@ onMounted(load)
         </p>
 
         <div class="flex items-center gap-2">
-          <UButton color="neutral" variant="ghost" @click="emit('close', null)">
+          <UiDialogAction
+            shortcut="cancel"
+            color="neutral"
+            variant="ghost"
+            @click="emit('close', null)"
+          >
             Cancel
-          </UButton>
-          <UButton
+          </UiDialogAction>
+          <UiDialogAction
+            shortcut="primary"
             type="submit"
             :form="formId"
             color="primary"
@@ -618,7 +624,7 @@ onMounted(load)
             :disabled="!canSubmit"
           >
             Add Pages
-          </UButton>
+          </UiDialogAction>
         </div>
       </div>
     </template>

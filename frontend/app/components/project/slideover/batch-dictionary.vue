@@ -201,17 +201,23 @@ async function runDictionaryCheck() {
     </template>
 
     <template #footer>
-      <UButton color="neutral" variant="ghost" @click="emit('close', Boolean(result))">
+      <UiDialogAction
+        shortcut="cancel"
+        color="neutral"
+        variant="ghost"
+        @click="emit('close', Boolean(result))"
+      >
         Close
-      </UButton>
-      <UButton
+      </UiDialogAction>
+      <UiDialogAction
+        shortcut="primary"
         icon="i-lucide-play"
         :loading="isRunning"
         :disabled="!selectedDictionaryId || isRunning"
         @click="runDictionaryCheck"
       >
         {{ result ? 'Run again' : 'Check all pages' }}
-      </UButton>
+      </UiDialogAction>
     </template>
   </UiResponsiveSlideover>
 </template>

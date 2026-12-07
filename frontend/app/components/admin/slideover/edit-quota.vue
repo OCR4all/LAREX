@@ -122,7 +122,8 @@ function resetToDefault() {
     </template>
 
     <template #footer>
-      <UButton
+      <UiDialogAction
+        shortcut="cancel"
         type="button"
         variant="ghost"
         color="neutral"
@@ -130,10 +131,15 @@ function resetToDefault() {
         @click="emit('close')"
       >
         Cancel
-      </UButton>
-      <UButton :form="formId" type="submit" :loading="isSaving">
+      </UiDialogAction>
+      <UiDialogAction
+        shortcut="primary"
+        :form="formId"
+        type="submit"
+        :loading="isSaving"
+      >
         Save
-      </UButton>
+      </UiDialogAction>
     </template>
   </UiResponsiveSlideover>
 </template>

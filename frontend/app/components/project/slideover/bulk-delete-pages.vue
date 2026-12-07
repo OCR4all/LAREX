@@ -123,14 +123,16 @@ async function confirmBulkDelete() {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           @click="emit('close', null)"
         >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           variant="solid"
           icon="i-lucide-trash"
           color="error"
@@ -138,7 +140,7 @@ async function confirmBulkDelete() {
           @click="confirmBulkDelete"
         >
           Delete {{ requestedCount }} Page{{ requestedCount > 1 ? 's' : '' }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

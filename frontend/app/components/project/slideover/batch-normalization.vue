@@ -204,10 +204,16 @@ async function applyNormalization() {
     </template>
 
     <template #footer>
-      <UButton color="neutral" variant="ghost" @click="emit('close', hasCompleted)">
+      <UiDialogAction
+        shortcut="cancel"
+        color="neutral"
+        variant="ghost"
+        @click="emit('close', hasCompleted)"
+      >
         Close
-      </UButton>
-      <UButton
+      </UiDialogAction>
+      <UiDialogAction
+        :shortcut="canApply ? 'secondary' : 'primary'"
         color="neutral"
         variant="outline"
         icon="i-lucide-scan-search"
@@ -216,16 +222,17 @@ async function applyNormalization() {
         @click="previewNormalization"
       >
         {{ previewSummary || applyResult ? 'Preview again' : 'Preview changes' }}
-      </UButton>
-      <UButton
+      </UiDialogAction>
+      <UiDialogAction
         v-if="canApply"
+        shortcut="primary"
         icon="i-lucide-wand-sparkles"
         :loading="isApplying"
         :disabled="isBusy"
         @click="applyNormalization"
       >
         Apply {{ previewSummary?.changedRowCount }} change{{ previewSummary?.changedRowCount === 1 ? '' : 's' }}
-      </UButton>
+      </UiDialogAction>
     </template>
   </UiResponsiveSlideover>
 </template>

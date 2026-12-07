@@ -179,9 +179,14 @@ async function copyCurl() {
     </template>
     <template #footer>
       <div class="flex justify-center">
-        <UButton color="neutral" variant="ghost" @click="emit('close', changed)">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="emit('close', changed)"
+        >
           Close
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

@@ -169,17 +169,23 @@ function close(result: boolean) {
 
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" variant="outline" @click="close(false)">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="outline"
+          @click="close(false)"
+        >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           color="primary"
           icon="i-lucide-upload"
           :disabled="!preview.canImport"
           @click="close(true)"
         >
           Import package
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UModal>

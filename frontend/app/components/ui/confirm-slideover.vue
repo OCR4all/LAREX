@@ -51,16 +51,18 @@ useBlockEditorCanvasInteractions()
 
     <template #footer>
       <div class="flex justify-center gap-2">
-        <UButton
+        <UiDialogAction
           v-if="showCancel"
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           :disabled="loading"
           @click="emit('close', false)"
         >
           {{ cancelLabel }}
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           variant="subtle"
           :color="confirmColor"
           :icon="confirmIcon"
@@ -68,7 +70,7 @@ useBlockEditorCanvasInteractions()
           @click="emit('close', true)"
         >
           {{ confirmLabel }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

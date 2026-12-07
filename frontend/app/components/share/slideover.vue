@@ -349,15 +349,17 @@ const transferTypeOptions = [
     </template>
 
     <template #footer>
-      <UButton
+      <UiDialogAction
+        shortcut="cancel"
         color="neutral"
         variant="ghost"
         :disabled="isSubmitting"
         @click="emit('close', false)"
       >
         Cancel
-      </UButton>
-      <UButton
+      </UiDialogAction>
+      <UiDialogAction
+        shortcut="primary"
         :form="formId"
         type="submit"
         icon="i-lucide-forward"
@@ -365,7 +367,7 @@ const transferTypeOptions = [
         :disabled="!state.targetWorkspaceId || selectedResources.length === 0"
       >
         {{ state.transferType === 'MOVE' ? 'Move' : 'Copy' }}
-      </UButton>
+      </UiDialogAction>
     </template>
   </UiResponsiveSlideover>
 </template>

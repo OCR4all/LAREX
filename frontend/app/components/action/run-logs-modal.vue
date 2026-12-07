@@ -57,7 +57,8 @@ const logs = computed(() => {
       </div>
     </template>
     <template #footer>
-      <UButton
+      <UiDialogAction
+        shortcut="primary"
         color="neutral"
         variant="outline"
         icon="i-lucide-refresh-cw"
@@ -65,7 +66,7 @@ const logs = computed(() => {
         @click="refresh()"
       >
         Refresh
-      </UButton>
+      </UiDialogAction>
       <p role="status" class="text-xs text-muted">
         {{ hasUpdates ? 'New updates available.' : 'Logs update when you refresh.' }}
       </p>

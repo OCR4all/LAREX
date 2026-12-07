@@ -1750,25 +1750,28 @@ function close() {
           <UIcon name="i-lucide-lock-keyhole" class="size-4 shrink-0" />
           {{ lockNote }}
         </p>
-        <UButton
+        <UiDialogAction
+          :shortcut="impact ? null : 'cancel'"
           color="neutral"
           variant="ghost"
           :disabled="navigationBusy"
           @click="close"
         >
           Close
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
           v-if="impact"
+          shortcut="cancel"
           color="neutral"
           variant="outline"
           :disabled="starting"
           @click="resetReview"
         >
           Back
-        </UButton>
+        </UiDialogAction>
         <ActionStartButton
           v-if="impact"
+          shortcut="primary"
           :loading="starting"
           :disabled="includedImpactPages.length === 0 || starting"
           @click="confirmReviewedRun"
@@ -1777,6 +1780,7 @@ function close() {
         </ActionStartButton>
         <ActionStartButton
           v-else-if="view === 'configure'"
+          shortcut="primary"
           :loading="starting || impactLoading"
           :loading-label="impactLoading ? 'Reviewing pages…' : 'Starting Action…'"
           :disabled="!canStart || impactLoading"

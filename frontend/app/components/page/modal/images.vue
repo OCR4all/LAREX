@@ -1077,12 +1077,13 @@ useEventListener('keydown', handleKeyDown)
 
     <template #footer>
       <div class="flex justify-end">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           @click="closeSlideover"
         >
           Close
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

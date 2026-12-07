@@ -2407,30 +2407,33 @@ watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [old
       </template>
       <template #footer>
         <div class="flex w-full flex-wrap justify-end gap-2">
-          <UButton
+          <UiDialogAction
+            shortcut="cancel"
             color="neutral"
             variant="ghost"
             :disabled="isTakeoverActionPending"
             @click="forceTakeoverModalOpen = false"
           >
             Cancel
-          </UButton>
-          <UButton
+          </UiDialogAction>
+          <UiDialogAction
+            shortcut="discard"
             color="error"
             variant="outline"
             :disabled="isTakeoverActionPending || !canForceTakeover"
             @click="handleRequestTakeover(true, 'discard')"
           >
             Discard and take over
-          </UButton>
-          <UButton
+          </UiDialogAction>
+          <UiDialogAction
+            shortcut="primary"
             icon="i-lucide-save"
             :loading="isTakeoverActionPending"
             :disabled="isTakeoverActionPending || !canSaveBeforeTakeover"
             @click="handleRequestTakeover(true, 'save')"
           >
             Save and take over
-          </UButton>
+          </UiDialogAction>
         </div>
       </template>
     </UModal>

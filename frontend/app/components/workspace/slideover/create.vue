@@ -369,22 +369,24 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     </template>
 
     <template #footer>
-      <UButton
+      <UiDialogAction
+        shortcut="cancel"
         color="neutral"
         variant="ghost"
         :disabled="isCreating"
         @click="emit('close', false)"
       >
         Cancel
-      </UButton>
-      <UButton
+      </UiDialogAction>
+      <UiDialogAction
+        shortcut="primary"
         :form="formId"
         variant="solid"
         type="submit"
         :loading="isCreating"
       >
         Create Workspace
-      </UButton>
+      </UiDialogAction>
     </template>
   </UiResponsiveSlideover>
 </template>

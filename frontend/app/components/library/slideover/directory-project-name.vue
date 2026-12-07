@@ -38,12 +38,22 @@ function submit() {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="emit('close', null)">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="emit('close', null)"
+        >
           Cancel
-        </UButton>
-        <UButton icon="i-lucide-folder-up" :disabled="!!error" @click="submit">
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
+          icon="i-lucide-folder-up"
+          :disabled="!!error"
+          @click="submit"
+        >
           Create and upload
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

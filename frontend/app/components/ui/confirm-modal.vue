@@ -49,19 +49,21 @@ function cancel() {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="outline"
           @click="cancel"
         >
           {{ cancelLabel }}
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           :color="confirmColor"
           @click="confirm"
         >
           {{ confirmLabel }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UModal>

@@ -308,15 +308,17 @@ watch([groups, labelDefinitionsById], () => {
 
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           :disabled="isApplying"
           @click="close"
         >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           color="error"
           icon="i-lucide-wand-sparkles"
           :loading="isApplying"
@@ -324,7 +326,7 @@ watch([groups, labelDefinitionsById], () => {
           @click="applyReplacements"
         >
           Apply replacements
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

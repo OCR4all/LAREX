@@ -82,12 +82,22 @@ function confirm() {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton color="neutral" variant="outline" @click="cancel">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="outline"
+          @click="cancel"
+        >
           Cancel
-        </UButton>
-        <UButton color="primary" icon="i-lucide-save" @click="confirm">
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
+          color="primary"
+          icon="i-lucide-save"
+          @click="confirm"
+        >
           Save defaults
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UModal>

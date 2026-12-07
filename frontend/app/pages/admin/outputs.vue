@@ -629,15 +629,17 @@ const toolbarRefresh = useRefreshFeedback(() => refresh())
     </template>
 
     <template #footer>
-      <UButton
+      <UiDialogAction
+        shortcut="cancel"
         color="neutral"
         variant="ghost"
         :disabled="isBulkDeleting"
         @click="isCleanupSlideoverOpen = false"
       >
         Cancel
-      </UButton>
-      <UButton
+      </UiDialogAction>
+      <UiDialogAction
+        shortcut="primary"
         color="error"
         icon="i-lucide-trash-2"
         :loading="isBulkDeleting"
@@ -645,7 +647,7 @@ const toolbarRefresh = useRefreshFeedback(() => refresh())
         @click="bulkDeleteCleanupOutputs"
       >
         Delete {{ selectedCleanupOutputs.length }} selected
-      </UButton>
+      </UiDialogAction>
     </template>
   </UiResponsiveSlideover>
 </template>

@@ -62,17 +62,23 @@ async function save() {
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="open = false">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="open = false"
+        >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           type="submit"
           form="save-dataset-form"
           :disabled="!name.trim()"
           :loading="saving"
         >
           Save dataset
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UModal>

@@ -3338,10 +3338,16 @@ const toolbarRefresh = useRefreshFeedback(() => refreshPagesData({ manual: true 
           Applying normalization updates PAGE XML text variants. Search and filter indexes refresh asynchronously afterward.
         </p>
         <div class="flex items-center justify-end gap-2">
-          <UButton color="neutral" variant="ghost" @click="isNormalizationPreviewSlideoverOpen = false">
+          <UiDialogAction
+            shortcut="cancel"
+            color="neutral"
+            variant="ghost"
+            @click="isNormalizationPreviewSlideoverOpen = false"
+          >
             Close
-          </UButton>
-          <UButton
+          </UiDialogAction>
+          <UiDialogAction
+            shortcut="secondary"
             icon="i-lucide-rotate-cw"
             color="neutral"
             variant="outline"
@@ -3350,8 +3356,9 @@ const toolbarRefresh = useRefreshFeedback(() => refreshPagesData({ manual: true 
             @click="loadNormalizationPreview()"
           >
             Refresh
-          </UButton>
-          <UButton
+          </UiDialogAction>
+          <UiDialogAction
+            shortcut="primary"
             icon="i-lucide-wand-sparkles"
             color="warning"
             variant="solid"
@@ -3360,7 +3367,7 @@ const toolbarRefresh = useRefreshFeedback(() => refreshPagesData({ manual: true 
             @click="applyNormalizationPreview()"
           >
             Apply normalization
-          </UButton>
+          </UiDialogAction>
         </div>
       </div>
     </template>
@@ -3508,9 +3515,14 @@ const toolbarRefresh = useRefreshFeedback(() => refreshPagesData({ manual: true 
     </template>
     <template #footer>
       <div class="flex justify-end">
-        <UButton color="neutral" variant="ghost" @click="isNormalizationRulesSlideoverOpen = false">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="isNormalizationRulesSlideoverOpen = false"
+        >
           Close
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

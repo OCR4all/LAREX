@@ -450,15 +450,17 @@ async function closeWithGuard() {
 
     <template #footer>
       <div class="flex items-center justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           @click="closeWithGuard"
         >
           Close
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
           v-if="!isReadOnly"
+          shortcut="primary"
           color="primary"
           icon="i-lucide-save"
           :loading="saving"
@@ -466,7 +468,7 @@ async function closeWithGuard() {
           @click="saveXml"
         >
           Save XML
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

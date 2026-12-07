@@ -488,23 +488,34 @@ function selectPages() {
           <span>
             {{ selection.size }} page{{ selection.size === 1 ? '' : 's' }} selected<template v-if="selectedProjectCount > 1"> across {{ selectedProjectCount }} projects</template>
           </span>
-          <UButton
+          <UiDialogAction
             v-if="selection.size > 0"
+            shortcut="discard"
             size="xs"
             variant="ghost"
             color="neutral"
             @click="clearSelection"
           >
             Clear
-          </UButton>
+          </UiDialogAction>
         </div>
         <div class="flex gap-2">
-          <UButton color="neutral" variant="outline" @click="emit('close', null)">
+          <UiDialogAction
+            shortcut="cancel"
+            color="neutral"
+            variant="outline"
+            @click="emit('close', null)"
+          >
             Cancel
-          </UButton>
-          <UButton type="submit" :form="formId" :disabled="selection.size === 0 && initialSelection.length === 0">
+          </UiDialogAction>
+          <UiDialogAction
+            shortcut="primary"
+            type="submit"
+            :form="formId"
+            :disabled="selection.size === 0 && initialSelection.length === 0"
+          >
             {{ selection.size === 0 && initialSelection.length > 0 ? 'Clear Selection' : `Select ${selection.size} Page${selection.size === 1 ? '' : 's'}` }}
-          </UButton>
+          </UiDialogAction>
         </div>
       </div>
     </template>

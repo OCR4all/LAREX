@@ -131,25 +131,32 @@ onMounted(() => {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="emit('close', false)">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="emit('close', false)"
+        >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
           v-if="status && status.running && !linkedImageDownloads.isDownloading(projectId)"
+          shortcut="primary"
           color="primary"
           icon="i-lucide-activity"
           @click="start"
         >
           Show in Jobs
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
           v-else-if="status && !isRunning && remaining > 0"
+          shortcut="primary"
           color="primary"
           icon="i-lucide-hard-drive-download"
           @click="start"
         >
           Download {{ remaining }} {{ remaining === 1 ? 'image' : 'images' }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

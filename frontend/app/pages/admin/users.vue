@@ -1038,22 +1038,24 @@ async function submitGlobalRoleAction() {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="outline"
           :disabled="isInvitingUsers"
           @click="closeInviteSlideover"
         >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           color="primary"
           type="submit"
           :form="inviteUsersFormId"
           :loading="isInvitingUsers"
         >
           Send Invites
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </USlideover>

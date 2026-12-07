@@ -111,22 +111,24 @@ async function saveOrder() {
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton
+        <UiDialogAction
+          shortcut="cancel"
           color="neutral"
           variant="ghost"
           :disabled="isSaving"
           @click="cancel"
         >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           icon="i-lucide-save"
           :loading="isSaving"
           :disabled="!hasChanged"
           @click="saveOrder"
         >
           Save Order
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>

@@ -290,17 +290,23 @@ function submit() {
 
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="emit('close', null)">
+        <UiDialogAction
+          shortcut="cancel"
+          color="neutral"
+          variant="ghost"
+          @click="emit('close', null)"
+        >
           Cancel
-        </UButton>
-        <UButton
+        </UiDialogAction>
+        <UiDialogAction
+          shortcut="primary"
           :color="projectAction === 'SKIP' ? 'neutral' : 'primary'"
           :icon="projectAction === 'SKIP' ? 'i-lucide-ban' : 'i-lucide-upload'"
           :disabled="Boolean(renamedProjectNameError)"
           @click="submit"
         >
           {{ projectAction === 'SKIP' ? 'Skip Import' : 'Import Package' }}
-        </UButton>
+        </UiDialogAction>
       </div>
     </template>
   </UiResponsiveSlideover>
