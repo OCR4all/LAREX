@@ -49,8 +49,29 @@ public class ProjectBatchExportDto {
             DocumentExportDto.DocxOptions docxOptions,
             DocumentExportDto.ImageVariantSelection imageVariantSelection,
             Boolean includeXmlHistory,
-            Boolean includeImages
+            Boolean includeImages,
+            Boolean textFallback
     ) {
+        public ExportRequest(List<String> projectIds,
+                             ExportMode mode,
+                             String targetPageXmlVersion,
+                             List<DocumentExportDto.EmbeddedProjectOutputRequest> embeddedOutputs,
+                             DocumentExportDto.ExportFormat format,
+                             Boolean includePageDelimiters,
+                             DocumentExportDto.TextLevel textLevel,
+                             Integer textVariantIndex,
+                             DocumentExportDto.PdfProfile pdfProfile,
+                             DocumentExportDto.TeiProfile teiProfile,
+                             List<DocumentExportDto.SpreadsheetProfile> spreadsheetProfiles,
+                             DocumentExportDto.DocxOptions docxOptions,
+                             DocumentExportDto.ImageVariantSelection imageVariantSelection,
+                             Boolean includeXmlHistory,
+                             Boolean includeImages) {
+            this(projectIds, mode, targetPageXmlVersion, embeddedOutputs, format, includePageDelimiters,
+                    textLevel, textVariantIndex, pdfProfile, teiProfile, spreadsheetProfiles, docxOptions,
+                    imageVariantSelection, includeXmlHistory, includeImages, null);
+        }
+
         public ExportRequest(List<String> projectIds,
                              ExportMode mode,
                              String targetPageXmlVersion,
@@ -64,7 +85,7 @@ public class ProjectBatchExportDto {
                              List<DocumentExportDto.SpreadsheetProfile> spreadsheetProfiles,
                              DocumentExportDto.DocxOptions docxOptions) {
             this(projectIds, mode, targetPageXmlVersion, embeddedOutputs, format, includePageDelimiters,
-                    textLevel, textVariantIndex, pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, null, false, null);
+                    textLevel, textVariantIndex, pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, null, false, null, null);
         }
 
         public ProjectPackageDto.ExportRequest toPackageExportRequest() {
@@ -89,7 +110,8 @@ public class ProjectBatchExportDto {
                     teiProfile,
                     spreadsheetProfiles,
                     docxOptions,
-                    imageVariantSelection
+                    imageVariantSelection,
+                    textFallback
             );
         }
     }

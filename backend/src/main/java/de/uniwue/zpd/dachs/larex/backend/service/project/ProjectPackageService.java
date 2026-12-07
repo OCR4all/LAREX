@@ -1703,7 +1703,8 @@ public class ProjectPackageService {
                                         ? null
                                         : new LinkedHashMap<>(output.imageVariantSelection().pageVariants()),
                                 output.imageVariantSelection().fallbackImage()
-                        )
+                        ),
+                        output.textFallback()
                 ))
                 .toList();
     }

@@ -18,6 +18,7 @@ export interface ProjectPackageEmbeddedOutputRequest {
   includePageDelimiters?: boolean | null
   textLevel?: ProjectReleaseTextLevel | null
   textVariantIndex?: number | null
+  textFallback?: boolean | null
   pdfProfile?: ProjectReleasePdfProfile | null
   teiProfile?: ProjectReleaseTeiProfile | null
   spreadsheetProfiles?: ProjectReleaseSpreadsheetProfile[] | null

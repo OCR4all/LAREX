@@ -894,6 +894,7 @@ async function exportProjects(projectsToExport: ProjectListItem[], mode: BatchEx
       : 'LAREX package'
 
   isBatchExporting.value = true
+  let warnings: string[] = []
   try {
     await backgroundDownloads.runBackgroundJob({
       title: singleProject ? `Exporting ${modeLabel}` : `Exporting ${projectCount} projects`,
@@ -911,6 +912,7 @@ async function exportProjects(projectsToExport: ProjectListItem[], mode: BatchEx
                 includePageDelimiters: exportOptions.includePageDelimiters,
                 textLevel: exportOptions.textLevel,
                 textVariantIndex: exportOptions.textVariantIndex,
+                textFallback: exportOptions.textFallback,
                 pdfProfile: exportOptions.pdfProfile,
                 teiProfile: exportOptions.teiProfile,
                 spreadsheetProfiles: exportOptions.spreadsheetProfiles,
@@ -935,6 +937,7 @@ async function exportProjects(projectsToExport: ProjectListItem[], mode: BatchEx
             body: JSON.stringify(payload)
           })
           if (!response.ok) throw new Error(`Export failed (${response.status})`)
+          warnings = readExportWarnings(response.headers)
           await backgroundDownloads.downloadBlobResponse(response, fallbackName, job, exportOptions.downloadTarget)
           return
         }
@@ -951,6 +954,7 @@ async function exportProjects(projectsToExport: ProjectListItem[], mode: BatchEx
             includePageDelimiters: exportOptions.includePageDelimiters,
             textLevel: exportOptions.textLevel,
             textVariantIndex: exportOptions.textVariantIndex,
+            textFallback: exportOptions.textFallback,
             pdfProfile: exportOptions.pdfProfile,
             teiProfile: exportOptions.teiProfile,
             spreadsheetProfiles: exportOptions.spreadsheetProfiles,
@@ -1000,12 +1004,14 @@ async function exportProjects(projectsToExport: ProjectListItem[], mode: BatchEx
       }
     })
 
-    toast.add({
-      title: singleProject ? 'Project exported' : 'Projects exported',
-      description: singleProject ? undefined : `${projectCount} projects were added to one archive.`,
-      color: 'success',
-      icon: 'i-lucide-download'
-    })
+    toast.add(warnings.length > 0
+      ? exportedToast('Project exported', warnings)
+      : {
+          title: singleProject ? 'Project exported' : 'Projects exported',
+          description: singleProject ? undefined : `${projectCount} projects were added to one archive.`,
+          color: 'success',
+          icon: 'i-lucide-download'
+        })
   } catch (error) {
     toast.add({
       title: singleProject ? 'Export failed' : 'Batch export failed',

@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +38,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 @Transactional(readOnly = true)
@@ -57,6 +59,7 @@ public class DocumentExportService {
     private final TextDocumentExportWriter textDocumentExportWriter;
     private final OcrFormatExportWriter ocrFormatExportWriter;
     private final SpreadsheetExportWriter spreadsheetExportWriter;
+    private final ObjectMapper objectMapper;
 
     @Value("${file.upload-dir}")
     private String uploadDir;
@@ -72,7 +75,8 @@ public class DocumentExportService {
                                  TextDocumentExportWriter textDocumentExportWriter,
                                  OcrFormatExportWriter ocrFormatExportWriter,
                                  SpreadsheetExportWriter spreadsheetExportWriter,
-                                 PageImageSourceService pageImageSources) {
+                                 PageImageSourceService pageImageSources,
+                                 ObjectMapper objectMapper) {
         this.pageImageSources = pageImageSources;
         this.projectRepository = projectRepository;
         this.pageXmlRepository = pageXmlRepository;
@@ -83,6 +87,7 @@ public class DocumentExportService {
         this.textDocumentExportWriter = textDocumentExportWriter;
         this.ocrFormatExportWriter = ocrFormatExportWriter;
         this.spreadsheetExportWriter = spreadsheetExportWriter;
+        this.objectMapper = objectMapper;
     }
 
     public DocumentExportResult exportPage(String projectId,
@@ -114,8 +119,9 @@ public class DocumentExportService {
         }
 
         ExportOptions options = ExportOptions.fromPageRequest(request);
-        List<ExportPage> exportPages = preparePages(project, List.of(page), options.pdfImageVariantSelection());
-        return renderExportStream(project, exportPages, options, true);
+        ExportTextSelection textSelection = options.textSelection(project);
+        PreparedPages prepared = preparePages(project, List.of(page), options.pdfImageVariantSelection(), textSelection);
+        return renderExportStream(project, prepared, options, textSelection, true);
     }
 
     public StreamingDocumentExportResult exportPageXmlStream(String projectId,
@@ -189,8 +195,9 @@ public class DocumentExportService {
 
         List<Page> selectedPages = resolvePages(project, request.pageIds());
         ExportOptions options = ExportOptions.fromProjectRequest(request);
-        List<ExportPage> exportPages = preparePages(project, selectedPages, options.pdfImageVariantSelection());
-        return renderExportStream(project, exportPages, options, false);
+        ExportTextSelection textSelection = options.textSelection(project);
+        PreparedPages prepared = preparePages(project, selectedPages, options.pdfImageVariantSelection(), textSelection);
+        return renderExportStream(project, prepared, options, textSelection, false);
     }
 
     public List<EmbeddedProjectOutput> exportEmbeddedProjectOutputs(Project project,
@@ -200,7 +207,7 @@ public class DocumentExportService {
             return List.of();
         }
 
-        List<ExportPage> defaultExportPages = null;
+        Map<ExportTextSelection, PreparedPages> preparedBySelection = new HashMap<>();
         Map<String, EmbeddedProjectOutput> outputsByPath = new LinkedHashMap<>();
 
         for (DocumentExportDto.EmbeddedProjectOutputRequest request : requests) {
@@ -212,16 +219,18 @@ public class DocumentExportService {
             }
 
             ExportOptions options = ExportOptions.fromEmbeddedRequest(request);
-            List<ExportPage> exportPages;
+            ExportTextSelection textSelection = options.textSelection(project);
+            PreparedPages prepared;
             if (options.pdfImageVariantSelection() != null) {
-                exportPages = preparePages(project, pages, options.pdfImageVariantSelection());
+                prepared = preparePages(project, pages, options.pdfImageVariantSelection(), textSelection);
             } else {
-                if (defaultExportPages == null) {
-                    defaultExportPages = preparePages(project, pages, null);
+                prepared = preparedBySelection.get(textSelection);
+                if (prepared == null) {
+                    prepared = preparePages(project, pages, null, textSelection);
+                    preparedBySelection.put(textSelection, prepared);
                 }
-                exportPages = defaultExportPages;
             }
-            StreamingDocumentExportResult export = renderExportStream(project, exportPages, options, false);
+            StreamingDocumentExportResult export = renderExportStream(project, prepared, options, textSelection, false);
             String archivePath = "exports/" + export.fileName();
             if (outputsByPath.containsKey(archivePath)) {
                 continue;
@@ -273,11 +282,13 @@ public class DocumentExportService {
                 .toList();
     }
 
-    private List<ExportPage> preparePages(Project project,
-                                          List<Page> pages,
-                                          DocumentExportDto.ImageVariantSelection imageVariantSelection) throws IOException {
-        int gtIndex = project.getEffectiveDefaultGtIndex();
+    private PreparedPages preparePages(Project project,
+                                       List<Page> pages,
+                                       DocumentExportDto.ImageVariantSelection imageVariantSelection,
+                                       ExportTextSelection textSelection) throws IOException {
         List<ExportPage> exportPages = new ArrayList<>();
+        int linesWithoutSelectedText = 0;
+        int pagesWithoutSelectedText = 0;
         Map<String, PageXml> headsByPageId = pageXmlRepository.findByPage_IdIn(
                         pages.stream().map(Page::getId).toList()
                 ).stream()
@@ -302,11 +313,17 @@ public class DocumentExportService {
             PageDto pageDto = primaryXml == null
                     ? emptyPageDto(primaryImage, imagePath)
                     : annotationProcessingService.parseXmlToAnnotation(primaryXml.getId());
+            int missing = textSelection.linesWithoutSelectedText(pageDto);
+            if (missing > 0) {
+                linesWithoutSelectedText += missing;
+                pagesWithoutSelectedText++;
+            }
+            pageDto = textSelection.apply(pageDto, objectMapper);
             exportPages.add(new ExportPage(
                     page,
                     primaryXml,
                     pageDto,
-                    ExportRegionExtractor.extractRegions(pageDto, gtIndex),
+                    ExportRegionExtractor.extractRegions(pageDto, textSelection.textIndex()),
                     primaryImage,
                     imagePath
             ));
@@ -317,7 +334,10 @@ public class DocumentExportService {
                     "No pages have the selected image variant; choose another variant or enable fallback");
         }
 
-        return exportPages;
+        List<String> warnings = linesWithoutSelectedText == 0
+                ? List.of()
+                : List.of(textSelection.warning(linesWithoutSelectedText, pagesWithoutSelectedText));
+        return new PreparedPages(exportPages, warnings);
     }
 
     private Path imagePath(PageImage image, Page page) {
@@ -375,9 +395,24 @@ public class DocumentExportService {
     }
 
     private StreamingDocumentExportResult renderExportStream(Project project,
-                                                             List<ExportPage> pages,
+                                                             PreparedPages prepared,
                                                              ExportOptions options,
+                                                             ExportTextSelection textSelection,
                                                              boolean pageScope) throws IOException {
+        StreamingDocumentExportResult result = renderPages(project, prepared.pages(), options, textSelection, pageScope);
+        if (prepared.warnings().isEmpty()) {
+            return result;
+        }
+        List<String> warnings = new ArrayList<>(prepared.warnings());
+        warnings.addAll(result.warnings());
+        return new StreamingDocumentExportResult(result.fileName(), result.contentType(), result.writer(), warnings);
+    }
+
+    private StreamingDocumentExportResult renderPages(Project project,
+                                                      List<ExportPage> pages,
+                                                      ExportOptions options,
+                                                      ExportTextSelection textSelection,
+                                                      boolean pageScope) throws IOException {
         if (options.format() == DocumentExportDto.ExportFormat.CSV || options.format() == DocumentExportDto.ExportFormat.XLSX) {
             if (pageScope) {
                 throw new IllegalArgumentException("Spreadsheet export is only available for projects");
@@ -395,7 +430,7 @@ public class DocumentExportService {
                     pages,
                     options.includePageDelimiters(),
                     options.textLevel(),
-                    options.textVariantIndex()
+                    textSelection.textIndex()
             );
             case DOCX -> textDocumentExportWriter.renderDocx(baseName, project, pages, options.docxOptions(), pageScope);
             case TEI -> textDocumentExportWriter.renderTei(baseName, project, pages, options.teiProfile());
@@ -471,6 +506,12 @@ public class DocumentExportService {
         void write(OutputStream outputStream) throws IOException;
     }
 
+    private record PreparedPages(
+            List<ExportPage> pages,
+            List<String> warnings
+    ) {
+    }
+
     public record EmbeddedProjectOutput(
             String archivePath,
             Path absolutePath,
@@ -482,13 +523,21 @@ public class DocumentExportService {
             DocumentExportDto.ExportFormat format,
             boolean includePageDelimiters,
             DocumentExportDto.TextLevel textLevel,
-            int textVariantIndex,
+            Integer textVariantIndex,
+            boolean textFallback,
             DocumentExportDto.PdfProfile pdfProfile,
             DocumentExportDto.TeiProfile teiProfile,
             List<DocumentExportDto.SpreadsheetProfile> spreadsheetProfiles,
             ResolvedDocxOptions docxOptions,
             DocumentExportDto.ImageVariantSelection imageVariantSelection
     ) {
+        private ExportTextSelection textSelection(Project project) {
+            int textIndex = format == DocumentExportDto.ExportFormat.TXT && textVariantIndex != null
+                    ? textVariantIndex
+                    : project.getEffectiveDefaultGtIndex();
+            return new ExportTextSelection(textIndex, textFallback);
+        }
+
         private DocumentExportDto.ImageVariantSelection pdfImageVariantSelection() {
             return format == DocumentExportDto.ExportFormat.PDF ? imageVariantSelection : null;
         }
@@ -498,7 +547,8 @@ public class DocumentExportService {
                     request.format(),
                     Boolean.TRUE.equals(request.includePageDelimiters()),
                     request.textLevel() == null ? DocumentExportDto.TextLevel.PAGE : request.textLevel(),
-                    request.textVariantIndex() == null ? 0 : Math.max(0, request.textVariantIndex()),
+                    textVariantIndex(request.textVariantIndex()),
+                    !Boolean.FALSE.equals(request.textFallback()),
                     request.pdfProfile(),
                     request.teiProfile(),
                     request.spreadsheetProfiles(),
@@ -512,7 +562,8 @@ public class DocumentExportService {
                     request.format(),
                     Boolean.TRUE.equals(request.includePageDelimiters()),
                     request.textLevel() == null ? DocumentExportDto.TextLevel.PAGE : request.textLevel(),
-                    request.textVariantIndex() == null ? 0 : Math.max(0, request.textVariantIndex()),
+                    textVariantIndex(request.textVariantIndex()),
+                    !Boolean.FALSE.equals(request.textFallback()),
                     request.pdfProfile(),
                     request.teiProfile(),
                     request.spreadsheetProfiles(),
@@ -526,13 +577,18 @@ public class DocumentExportService {
                     request.format(),
                     Boolean.TRUE.equals(request.includePageDelimiters()),
                     request.textLevel() == null ? DocumentExportDto.TextLevel.PAGE : request.textLevel(),
-                    request.textVariantIndex() == null ? 0 : Math.max(0, request.textVariantIndex()),
+                    textVariantIndex(request.textVariantIndex()),
+                    !Boolean.FALSE.equals(request.textFallback()),
                     request.pdfProfile(),
                     request.teiProfile(),
                     request.spreadsheetProfiles(),
                     ResolvedDocxOptions.from(request.docxOptions(), false),
                     request.imageVariantSelection()
             );
+        }
+
+        private static Integer textVariantIndex(Integer requested) {
+            return requested == null ? null : Math.max(0, requested);
         }
     }
 }

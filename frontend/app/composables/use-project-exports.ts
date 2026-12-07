@@ -5,7 +5,7 @@ import type {
   ProjectData
 } from '@/types/project-page'
 import type { ConfirmSlideover, ExportTargetSlideover } from '@/composables/use-project-export-dialog'
-import { formatProjectExportExtension as formatExtension } from '@/utils/project-export'
+import { exportedToast, formatProjectExportExtension as formatExtension, readExportWarnings } from '@/utils/project-export'
 
 type ProjectExportsOptions = {
   projectId: string
@@ -163,13 +163,15 @@ export function useProjectExports(options: ProjectExportsOptions) {
       pageIds: getExportPageIds(scope),
       includePageDelimiters: exportOptions.includePageDelimiters,
       textLevel: normalizeTextLevel(exportOptions.textLevel),
-      textVariantIndex: Number.isFinite(exportOptions.textVariantIndex) ? exportOptions.textVariantIndex : 0,
+      textVariantIndex: Number.isFinite(exportOptions.textVariantIndex) ? exportOptions.textVariantIndex : undefined,
+      textFallback: exportOptions.textFallback,
       pdfProfile: normalizePdfProfile(exportOptions.pdfProfile),
       teiProfile: normalizeTeiProfile(exportOptions.teiProfile),
       spreadsheetProfiles: normalizeSpreadsheetProfiles(exportOptions.spreadsheetProfiles),
       docxOptions: normalizeDocxOptions(exportOptions.docxOptions),
       imageVariantSelection: exportOptions.imageVariantSelection
     }
+    let warnings: string[] = []
 
     try {
       await backgroundDownloads.runBackgroundJob({
@@ -188,16 +190,13 @@ export function useProjectExports(options: ProjectExportsOptions) {
           if (!response.ok) {
             throw new Error(`Export failed (${response.status})`)
           }
+          warnings = readExportWarnings(response.headers)
 
           await backgroundDownloads.downloadBlobResponse(response, fallbackName, job, exportOptions.downloadTarget)
         }
       })
 
-      toast.add({
-        title: 'Project output exported',
-        color: 'success',
-        icon: 'i-lucide-download'
-      })
+      toast.add(exportedToast('Project output exported', warnings))
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to export project output'
       toast.add({

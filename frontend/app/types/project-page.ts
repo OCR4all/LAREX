@@ -159,7 +159,8 @@ export type ExportDialogResult = {
   targetPageXmlVersion: string
   includePageDelimiters: boolean
   textLevel: TextLevel
-  textVariantIndex: number
+  textVariantIndex?: number
+  textFallback: boolean
   pdfProfile: PdfProfile
   teiProfile: TeiProfile
   spreadsheetProfiles: SpreadsheetProfile[]
@@ -172,6 +173,7 @@ export type ExportDialogResult = {
     includePageDelimiters?: boolean
     textLevel?: TextLevel
     textVariantIndex?: number
+    textFallback?: boolean
     pdfProfile?: PdfProfile
     teiProfile?: TeiProfile
     spreadsheetProfiles?: SpreadsheetProfile[]

@@ -2,6 +2,7 @@ import type { PreparedDownloadTarget } from '@/composables/use-background-downlo
 import type { ConfirmSlideover, ExportTargetSlideover } from '@/composables/use-project-export-dialog'
 import type { ExportPageRef, ImageVariantSelection } from '@/types/project-page'
 import {
+  exportedToast,
   formatProjectExportExtension as formatExtension,
   readExportWarnings
 } from '@/utils/project-export'
@@ -29,6 +30,7 @@ export function usePageExport(exportTargetSlideover: ExportTargetSlideover, conf
     }
 
     const fallbackName = buildDownloadFileName(page.name, `.${formatExtension(format)}`, 'page')
+    let warnings: string[] = []
 
     try {
       await backgroundDownloads.runBackgroundJob({
@@ -45,7 +47,8 @@ export function usePageExport(exportTargetSlideover: ExportTargetSlideover, conf
               format,
               targetPageXmlVersion: exportOptions.targetPageXmlVersion,
               textLevel: normalizeTextLevel(exportOptions.textLevel),
-              textVariantIndex: Number.isFinite(exportOptions.textVariantIndex) ? exportOptions.textVariantIndex : 0,
+              textVariantIndex: Number.isFinite(exportOptions.textVariantIndex) ? exportOptions.textVariantIndex : undefined,
+              textFallback: exportOptions.textFallback,
               pdfProfile: normalizePdfProfile(exportOptions.pdfProfile),
               teiProfile: normalizeTeiProfile(exportOptions.teiProfile),
               spreadsheetProfiles: normalizeSpreadsheetProfiles(exportOptions.spreadsheetProfiles),
@@ -57,16 +60,13 @@ export function usePageExport(exportTargetSlideover: ExportTargetSlideover, conf
           if (!response.ok) {
             throw new Error(`Export failed (${response.status})`)
           }
+          warnings = readExportWarnings(response.headers)
 
           await backgroundDownloads.downloadBlobResponse(response, fallbackName, job, exportOptions.downloadTarget)
         }
       })
 
-      toast.add({
-        title: 'Page output exported',
-        color: 'success',
-        icon: 'i-lucide-download'
-      })
+      toast.add(exportedToast('Page output exported', warnings))
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to export output'
       toast.add({

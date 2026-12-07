@@ -23,6 +23,7 @@ type EmbeddedOutputRequest = {
   includePageDelimiters?: boolean
   textLevel?: TextLevel
   textVariantIndex?: number
+  textFallback?: boolean
   pdfProfile?: PdfProfile
   teiProfile?: TeiProfile
   spreadsheetProfiles?: SpreadsheetProfile[]
@@ -35,7 +36,8 @@ type ExportDialogResult = {
   targetPageXmlVersion: string
   includePageDelimiters: boolean
   textLevel: TextLevel
-  textVariantIndex: number
+  textVariantIndex?: number
+  textFallback: boolean
   pdfProfile: PdfProfile
   teiProfile: TeiProfile
   spreadsheetProfiles: SpreadsheetProfile[]
@@ -128,6 +130,7 @@ const props = withDefaults(defineProps<{
   initialIncludePageDelimiters?: boolean
   initialTextLevel?: TextLevel
   initialTextVariantIndex?: number
+  initialTextFallback?: boolean
   initialPdfProfile?: PdfProfile
   initialImageVariantSelection?: ImageVariantSelection
   initialTeiProfile?: TeiProfile
@@ -152,7 +155,8 @@ const props = withDefaults(defineProps<{
   initialTargetVersion: PAGE_XML_PRIMARY_VERSION,
   initialIncludePageDelimiters: false,
   initialTextLevel: 'PAGE',
-  initialTextVariantIndex: 0,
+  initialTextVariantIndex: undefined,
+  initialTextFallback: true,
   initialPdfProfile: 'SEARCHABLE',
   initialTeiProfile: 'STANDARD',
   initialSpreadsheetProfiles: () => ['PAGE_METADATA'],
@@ -166,7 +170,7 @@ const props = withDefaults(defineProps<{
   initialEmbeddedFormats: () => [],
   initialEmbeddedTxtPageDelimiters: false,
   initialEmbeddedTxtTextLevel: 'PAGE',
-  initialEmbeddedTxtTextVariantIndex: 0,
+  initialEmbeddedTxtTextVariantIndex: undefined,
   initialIncludeXmlHistory: false,
   initialIncludeImages: true,
   suggestedBaseName: 'export',
@@ -193,7 +197,8 @@ const includeImages = ref(props.initialIncludeImages)
 const selectedFormatHelp = computed(() => selectedFormat.value ? ocrFormatHelp[selectedFormat.value] : undefined)
 const includePageDelimiters = ref(Boolean(props.initialIncludePageDelimiters))
 const textLevel = ref<TextLevel>(props.initialTextLevel)
-const textVariantIndex = ref<number>(props.initialTextVariantIndex)
+const textVariantIndex = ref<number | undefined>(props.initialTextVariantIndex)
+const textFallback = ref(props.initialTextFallback)
 const pdfProfile = ref<PdfProfile>(props.initialPdfProfile)
 const imageVariantSelection = ref<ImageVariantSelection | undefined>(props.initialImageVariantSelection)
 const teiProfile = ref<TeiProfile>(props.initialTeiProfile)
@@ -233,7 +238,7 @@ const embeddedSelection = reactive<Record<Exclude<ExportFormat, 'PAGE_XML'>, boo
 })
 const embeddedTxtPageDelimiters = ref(Boolean(props.initialEmbeddedTxtPageDelimiters))
 const embeddedTxtTextLevel = ref<TextLevel>(props.initialEmbeddedTxtTextLevel)
-const embeddedTxtTextVariantIndex = ref<number>(props.initialEmbeddedTxtTextVariantIndex)
+const embeddedTxtTextVariantIndex = ref<number | undefined>(props.initialEmbeddedTxtTextVariantIndex)
 
 const usesPageXmlOptions = computed(() =>
   isArchiveMode.value || selectedFormat.value === 'PAGE_XML'
@@ -281,6 +286,14 @@ const showEmbeddedSpreadsheetOptions = computed(() =>
 
 const showEmbeddedDocxOptions = computed(() =>
   isArchiveMode.value && embeddedSelection.DOCX
+)
+
+const showDirectTextFallback = computed(() =>
+  !isArchiveMode.value && selectedFormat.value !== undefined && selectedFormat.value !== 'PAGE_XML'
+)
+
+const showEmbeddedTextFallback = computed(() =>
+  isArchiveMode.value && Object.values(embeddedSelection).some(Boolean)
 )
 
 const isLegacyTarget = computed(() => targetVersion.value !== PAGE_XML_PRIMARY_VERSION)
@@ -334,7 +347,7 @@ async function closeWithResult() {
         format: 'TXT',
         includePageDelimiters: embeddedTxtPageDelimiters.value,
         textLevel: embeddedTxtTextLevel.value,
-        textVariantIndex: Number.isFinite(embeddedTxtTextVariantIndex.value) ? embeddedTxtTextVariantIndex.value : 0
+        textVariantIndex: optionalTextIndex(embeddedTxtTextVariantIndex.value)
       })
     }
     if (embeddedSelection.PDF) {
@@ -353,6 +366,7 @@ async function closeWithResult() {
     if (embeddedSelection.TEI) embeddedOutputs.push({ format: 'TEI', teiProfile: teiProfile.value })
     if (embeddedSelection.CSV) embeddedOutputs.push({ format: 'CSV', spreadsheetProfiles })
     if (embeddedSelection.XLSX) embeddedOutputs.push({ format: 'XLSX', spreadsheetProfiles })
+    for (const output of embeddedOutputs) output.textFallback = textFallback.value
   }
 
   const downloadTarget = props.prepareDownload
@@ -369,7 +383,8 @@ async function closeWithResult() {
     targetPageXmlVersion: targetVersion.value,
     includePageDelimiters: includePageDelimiters.value,
     textLevel: textLevel.value,
-    textVariantIndex: Number.isFinite(textVariantIndex.value) ? textVariantIndex.value : 0,
+    textVariantIndex: optionalTextIndex(textVariantIndex.value),
+    textFallback: textFallback.value,
     pdfProfile: pdfProfile.value,
     teiProfile: teiProfile.value,
     spreadsheetProfiles,
@@ -380,6 +395,10 @@ async function closeWithResult() {
     embeddedOutputs,
     downloadTarget: resolvedDownloadTarget
   })
+}
+
+function optionalTextIndex(value: number | string | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 </script>
 
@@ -459,6 +478,14 @@ async function closeWithResult() {
           @update:model-value="includeXmlHistory = ($event === true)"
         />
 
+        <UCheckbox
+          v-if="showDirectTextFallback"
+          :model-value="textFallback"
+          label="Fill lines without ground truth"
+          description="Lines without text at the chosen index use text from another index, usually recognition output. Turn this off to export ground truth only."
+          @update:model-value="textFallback = ($event === true)"
+        />
+
         <div
           v-if="showDirectTxtOptions"
           class="space-y-4 rounded-lg border border-default p-3"
@@ -478,13 +505,14 @@ async function closeWithResult() {
           <UFormField
             label="Text index"
             name="textVariantIndex"
-            description="Uses index 0 by default."
+            description="Leave empty to use the project's ground truth index."
           >
             <UInput
               v-model.number="textVariantIndex"
               type="number"
               min="0"
               step="1"
+              placeholder="Ground truth index"
               class="w-full"
             />
           </UFormField>
@@ -663,6 +691,14 @@ async function closeWithResult() {
             />
           </div>
 
+          <UCheckbox
+            v-if="showEmbeddedTextFallback"
+            :model-value="textFallback"
+            label="Fill lines without ground truth"
+            description="Lines without text at the chosen index use text from another index, usually recognition output. Turn this off to export ground truth only."
+            @update:model-value="textFallback = ($event === true)"
+          />
+
           <div
             v-if="showEmbeddedTxtOptions"
             class="space-y-4 rounded-lg border border-default p-3"
@@ -682,13 +718,14 @@ async function closeWithResult() {
             <UFormField
               label="Text index"
               name="embeddedTxtTextVariantIndex"
-              description="Uses index 0 by default."
+              description="Leave empty to use the project's ground truth index."
             >
               <UInput
                 v-model.number="embeddedTxtTextVariantIndex"
                 type="number"
                 min="0"
                 step="1"
+                placeholder="Ground truth index"
                 class="w-full"
               />
             </UFormField>

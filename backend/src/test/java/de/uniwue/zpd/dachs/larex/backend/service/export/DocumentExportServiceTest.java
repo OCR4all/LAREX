@@ -51,9 +51,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -114,7 +116,8 @@ class DocumentExportServiceTest {
                 ),
                 new OcrFormatExportWriter(annotationProcessingService),
                 new SpreadsheetExportWriter(),
-                null
+                null,
+                JsonMapper.builder().build()
         );
         ReflectionTestUtils.setField(service, "uploadDir", tempDir.toString());
         lenient().when(pageOrderService.projectOrderComparator())
@@ -824,6 +827,104 @@ class DocumentExportServiceTest {
         );
 
         assertEquals("one-one\none-two", new String(result.bytes(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void exportProjectTxt_withoutTextIndexUsesGtIndexAndReportsFallbackLines() throws Exception {
+        Project project = projectWithMixedTextLines();
+
+        DocumentExportService.StreamingDocumentExportResult result = service.exportProjectStream(
+                "ws-1",
+                "project-1",
+                "user-1",
+                txtRequest(null)
+        );
+
+        assertEquals("one-one\nzero-two", streamedText(result));
+        assertEquals(
+                List.of("1 line on 1 page has no text at index 1, so text from another index was used."),
+                result.warnings()
+        );
+    }
+
+    @Test
+    void exportProjectTxt_withoutFallbackLeavesLinesWithoutGtEmpty() throws Exception {
+        Project project = projectWithMixedTextLines();
+
+        DocumentExportService.StreamingDocumentExportResult result = service.exportProjectStream(
+                "ws-1",
+                "project-1",
+                "user-1",
+                txtRequest(false)
+        );
+
+        assertEquals("one-one", streamedText(result));
+        assertEquals(
+                List.of("1 line on 1 page has no text at index 1, so it was exported empty."),
+                result.warnings()
+        );
+    }
+
+    @Test
+    void exportPageAlto_withoutFallbackPassesOnlyGtVariantsToTheConverter() throws Exception {
+        Project project = projectWithMixedTextLines();
+        when(annotationProcessingService.exportAnnotationToXml(any(PageDto.class), eq(XmlSchema.ALTO_XML), eq("xml-page-1")))
+                .thenReturn("<alto/>");
+
+        service.exportPage(
+                "project-1",
+                "page-1",
+                "user-1",
+                new DocumentExportDto.PageExportRequest(
+                        DocumentExportDto.ExportFormat.ALTO_XML, null, null, null, null, null, null, null, null, null, false)
+        );
+
+        ArgumentCaptor<PageDto> exported = ArgumentCaptor.forClass(PageDto.class);
+        verify(annotationProcessingService).exportAnnotationToXml(exported.capture(), eq(XmlSchema.ALTO_XML), eq("xml-page-1"));
+        List<TextLineDto> lines = exported.getValue().regions().getFirst().textLines();
+        assertEquals(List.of(new TextContentVariantDto("one-one", null, 1)), lines.get(0).textContentVariants());
+        assertEquals(List.of(), lines.get(1).textContentVariants());
+    }
+
+    private Project projectWithMixedTextLines() throws IOException {
+        Project project = project("project-1", "Demo Project");
+        project.setDefaultGtIndex(1);
+        Page page = page(project, "page-1", "Alpha", "alpha.xml", null);
+        project.setPages(new ArrayList<>(List.of(page)));
+
+        when(projectRepository.findWithAssociationsById("project-1")).thenReturn(Optional.of(project));
+        when(annotationProcessingService.parseXmlToAnnotation("xml-page-1")).thenReturn(pageDto(
+                "alpha.png",
+                List.of(textRegion("r1", List.of(
+                        textLine("l1", "zero-one", 0, simpleBaseline(10, 30, 120, 30), "one-one", 1),
+                        textLine("l2", "zero-two", 0, simpleBaseline(10, 60, 150, 60))
+                ))),
+                null
+        ));
+        return project;
+    }
+
+    private DocumentExportDto.ProjectExportRequest txtRequest(Boolean textFallback) {
+        return new DocumentExportDto.ProjectExportRequest(
+                DocumentExportDto.ExportFormat.TXT,
+                null,
+                null,
+                false,
+                DocumentExportDto.TextLevel.TEXT_LINE,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                textFallback
+        );
+    }
+
+    private String streamedText(DocumentExportService.StreamingDocumentExportResult result) throws IOException {
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        result.writer().write(output);
+        return output.toString(StandardCharsets.UTF_8);
     }
 
     @Test

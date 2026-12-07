@@ -106,8 +106,23 @@ public class DocumentExportDto {
             TeiProfile teiProfile,
             List<SpreadsheetProfile> spreadsheetProfiles,
             DocxOptions docxOptions,
-            ImageVariantSelection imageVariantSelection
+            ImageVariantSelection imageVariantSelection,
+            Boolean textFallback
     ) {
+        public PageExportRequest(ExportFormat format,
+                                 String targetPageXmlVersion,
+                                 Boolean includePageDelimiters,
+                                 TextLevel textLevel,
+                                 Integer textVariantIndex,
+                                 PdfProfile pdfProfile,
+                                 TeiProfile teiProfile,
+                                 List<SpreadsheetProfile> spreadsheetProfiles,
+                                 DocxOptions docxOptions,
+                                 ImageVariantSelection imageVariantSelection) {
+            this(format, targetPageXmlVersion, includePageDelimiters, textLevel, textVariantIndex,
+                    pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, imageVariantSelection, null);
+        }
+
         public PageExportRequest(ExportFormat format,
                                  String targetPageXmlVersion,
                                  Boolean includePageDelimiters,
@@ -118,7 +133,7 @@ public class DocumentExportDto {
                                  List<SpreadsheetProfile> spreadsheetProfiles,
                                  DocxOptions docxOptions) {
             this(format, targetPageXmlVersion, includePageDelimiters, textLevel, textVariantIndex,
-                    pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, null);
+                    pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, null, null);
         }
     }
 
@@ -133,8 +148,24 @@ public class DocumentExportDto {
             TeiProfile teiProfile,
             List<SpreadsheetProfile> spreadsheetProfiles,
             DocxOptions docxOptions,
-            ImageVariantSelection imageVariantSelection
+            ImageVariantSelection imageVariantSelection,
+            Boolean textFallback
     ) {
+        public ProjectExportRequest(ExportFormat format,
+                                    List<String> pageIds,
+                                    String targetPageXmlVersion,
+                                    Boolean includePageDelimiters,
+                                    TextLevel textLevel,
+                                    Integer textVariantIndex,
+                                    PdfProfile pdfProfile,
+                                    TeiProfile teiProfile,
+                                    List<SpreadsheetProfile> spreadsheetProfiles,
+                                    DocxOptions docxOptions,
+                                    ImageVariantSelection imageVariantSelection) {
+            this(format, pageIds, targetPageXmlVersion, includePageDelimiters, textLevel, textVariantIndex,
+                    pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, imageVariantSelection, null);
+        }
+
         public ProjectExportRequest(ExportFormat format,
                                     List<String> pageIds,
                                     String targetPageXmlVersion,
@@ -146,7 +177,7 @@ public class DocumentExportDto {
                                     List<SpreadsheetProfile> spreadsheetProfiles,
                                     DocxOptions docxOptions) {
             this(format, pageIds, targetPageXmlVersion, includePageDelimiters, textLevel, textVariantIndex,
-                    pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, null);
+                    pdfProfile, teiProfile, spreadsheetProfiles, docxOptions, null, null);
         }
     }
 
@@ -159,8 +190,22 @@ public class DocumentExportDto {
             TeiProfile teiProfile,
             List<SpreadsheetProfile> spreadsheetProfiles,
             DocxOptions docxOptions,
-            ImageVariantSelection imageVariantSelection
+            ImageVariantSelection imageVariantSelection,
+            Boolean textFallback
     ) {
+        public EmbeddedProjectOutputRequest(ExportFormat format,
+                                            Boolean includePageDelimiters,
+                                            TextLevel textLevel,
+                                            Integer textVariantIndex,
+                                            PdfProfile pdfProfile,
+                                            TeiProfile teiProfile,
+                                            List<SpreadsheetProfile> spreadsheetProfiles,
+                                            DocxOptions docxOptions,
+                                            ImageVariantSelection imageVariantSelection) {
+            this(format, includePageDelimiters, textLevel, textVariantIndex, pdfProfile, teiProfile,
+                    spreadsheetProfiles, docxOptions, imageVariantSelection, null);
+        }
+
         public EmbeddedProjectOutputRequest(ExportFormat format,
                                             Boolean includePageDelimiters,
                                             TextLevel textLevel,
@@ -170,7 +215,7 @@ public class DocumentExportDto {
                                             List<SpreadsheetProfile> spreadsheetProfiles,
                                             DocxOptions docxOptions) {
             this(format, includePageDelimiters, textLevel, textVariantIndex, pdfProfile, teiProfile,
-                    spreadsheetProfiles, docxOptions, null);
+                    spreadsheetProfiles, docxOptions, null, null);
         }
     }
 }

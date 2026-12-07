@@ -21,6 +21,20 @@ export function readExportWarnings(headers: Headers): string[] {
   }
 }
 
+export function exportedToast(title: string, warnings: string[]) {
+  if (warnings.length === 0) {
+    return { title, color: 'success' as const, icon: 'i-lucide-download' }
+  }
+  return {
+    title: `${title} with warnings`,
+    description: warnings.join('\n'),
+    color: 'warning' as const,
+    icon: 'i-lucide-triangle-alert',
+    duration: 0,
+    ui: { description: 'whitespace-pre-line break-words' }
+  }
+}
+
 export function normalizePageXmlVersion(value: unknown): string {
   if (typeof value === 'string') {
     const trimmed = value.trim()

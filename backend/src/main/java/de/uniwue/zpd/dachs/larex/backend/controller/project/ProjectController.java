@@ -19,6 +19,7 @@ import de.uniwue.zpd.dachs.larex.backend.service.project.ProjectPackageService;
 import de.uniwue.zpd.dachs.larex.backend.service.project.ProjectBatchExportService;
 import de.uniwue.zpd.dachs.larex.backend.service.project.ProjectExportJobService;
 import de.uniwue.zpd.dachs.larex.backend.service.export.DocumentExportService;
+import de.uniwue.zpd.dachs.larex.backend.service.export.ExportWarningsHeader;
 import de.uniwue.zpd.dachs.larex.backend.service.importer.IiifImportService;
 import de.uniwue.zpd.dachs.larex.backend.service.upload.UploadConflictService;
 import de.uniwue.zpd.dachs.larex.backend.util.DownloadFileNames;
@@ -485,6 +486,7 @@ public class ProjectController {
         headers.setContentDisposition(ContentDisposition.attachment()
                 .filename(exportResult.fileName())
                 .build());
+        ExportWarningsHeader.add(headers, exportResult.warnings());
         StreamingResponseBody body = exportResult.writer()::write;
 
         return ResponseEntity.ok()

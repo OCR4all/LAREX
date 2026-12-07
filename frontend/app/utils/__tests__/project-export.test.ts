@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EXPORT_WARNINGS_HEADER, normalizeDocxOptions, readExportWarnings } from '@/utils/project-export'
+import { EXPORT_WARNINGS_HEADER, exportedToast, normalizeDocxOptions, readExportWarnings } from '@/utils/project-export'
 
 describe('normalizeDocxOptions', () => {
   it('uses the legacy unclear-word threshold when the option is absent', () => {
@@ -28,5 +28,24 @@ describe('readExportWarnings', () => {
   it('returns nothing without the header or for a malformed value', () => {
     expect(readExportWarnings(new Headers())).toEqual([])
     expect(readExportWarnings(new Headers({ [EXPORT_WARNINGS_HEADER]: '%E0%A4%A' }))).toEqual([])
+  })
+})
+
+describe('exportedToast', () => {
+  it('reports success without warnings', () => {
+    expect(exportedToast('Page output exported', [])).toEqual({
+      title: 'Page output exported',
+      color: 'success',
+      icon: 'i-lucide-download'
+    })
+  })
+
+  it('keeps warnings open until dismissed', () => {
+    expect(exportedToast('Page output exported', ['first', 'second'])).toMatchObject({
+      title: 'Page output exported with warnings',
+      description: 'first\nsecond',
+      color: 'warning',
+      duration: 0
+    })
   })
 })
