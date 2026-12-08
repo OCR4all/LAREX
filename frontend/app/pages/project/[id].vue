@@ -2675,7 +2675,7 @@ const toolbarRefresh = useRefreshFeedback(() => refreshPagesData({ manual: true 
               ref="fileInput"
               type="file"
               multiple
-              accept="image/*,.xml,.hocr,.html,.xhtml,application/pdf,.pdf"
+              accept="image/*,.heic,.heif,.xml,.hocr,.html,.xhtml,application/pdf,.pdf"
               class="hidden"
               @change="(e: Event) => handleFileUpload((e.target as HTMLInputElement).files)"
             >

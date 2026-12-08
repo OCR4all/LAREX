@@ -4,7 +4,7 @@ LABEL description="Development environment for Spring Boot application with hot 
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libvips42t64 \
+    && apt-get install -y --no-install-recommends libvips42t64 libheif-plugin-libde265 \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy build configuration

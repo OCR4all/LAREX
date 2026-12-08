@@ -257,7 +257,7 @@ class AsyncUploadProcessorXmlTest {
         when(files.findByIdAndProjectId("conflict", "project")).thenReturn(Optional.of(file));
         when(pages.findByProjectIdAndName("project", "page")).thenReturn(Optional.of(page));
         UploadConflictService conflicts = new UploadConflictService(projects, pages, images, xmls, files, null, storage, null, validation, null, guard, access,
-                mock(PlatformTransactionManager.class));
+                mock(PlatformTransactionManager.class), null);
 
         assertThrows(InvalidPageXmlException.class, () -> conflicts.resolveConflicts("workspace", "project", "user",
                 new UploadConflictDto.BatchConflictResolutionRequest(List.of(new UploadConflictDto.ConflictResolution("conflict", "replace_with_new")))));

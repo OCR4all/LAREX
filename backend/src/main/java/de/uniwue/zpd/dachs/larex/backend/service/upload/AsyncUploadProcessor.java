@@ -19,6 +19,7 @@ import de.uniwue.zpd.dachs.larex.backend.service.notification.NotificationServic
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageFileWriteService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageWriteGuard;
 import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterIndexService;
+import de.uniwue.zpd.dachs.larex.backend.service.image.HeifImageConverter;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.HierarchicalFileStorageService;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.StorageTrackingService;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.WorkspaceQuotaGuardService;
@@ -75,6 +76,7 @@ public class AsyncUploadProcessor {
     private final LinkedDatasetItemSync linkedDatasetItemSync;
     private final PageWriteGuard pageWriteGuard;
     private final PageFileWriteService pageFileWriteService;
+    private final HeifImageConverter heifImageConverter;
 
     public AsyncUploadProcessor(UploadSessionRepository sessionRepository,
                                 UploadSessionFileRepository fileRepository,
@@ -94,7 +96,8 @@ public class AsyncUploadProcessor {
                                 UploadProperties uploadProperties,
                                 LinkedDatasetItemSync linkedDatasetItemSync,
                                 PageWriteGuard pageWriteGuard,
-                                PageFileWriteService pageFileWriteService) {
+                                PageFileWriteService pageFileWriteService,
+                                HeifImageConverter heifImageConverter) {
         this.sessionRepository = sessionRepository;
         this.fileRepository = fileRepository;
         this.projectRepository = projectRepository;
@@ -114,6 +117,7 @@ public class AsyncUploadProcessor {
         this.linkedDatasetItemSync = linkedDatasetItemSync;
         this.pageWriteGuard = pageWriteGuard;
         this.pageFileWriteService = pageFileWriteService;
+        this.heifImageConverter = heifImageConverter;
     }
 
     public void processUploadSession(String sessionId) {
@@ -485,10 +489,19 @@ public class AsyncUploadProcessor {
             }
         }
 
+        Path imagePath = tempFilePath;
+        String imageFileName = sessionFile.getOriginalFileName();
+        String imageMimeType = sessionFile.getMimeType();
+        if (HeifImageConverter.isHeif(imageFileName, imageMimeType)) {
+            imagePath = heifImageConverter.convertToJpeg(tempFilePath);
+            imageFileName = HeifImageConverter.jpegFileName(imageFileName);
+            imageMimeType = "image/jpeg";
+        }
+
         var storedImage = hierarchicalFileStorageService.storeFromPath(
-                tempFilePath,
-                OcrFormatToPageXml.pageXmlFileName(sessionFile.getOriginalFileName()),
-                sessionFile.getMimeType(),
+                imagePath,
+                OcrFormatToPageXml.pageXmlFileName(imageFileName),
+                imageMimeType,
                 workspaceId,
                 projectId,
                 StoredFileType.IMG,
@@ -496,6 +509,9 @@ public class AsyncUploadProcessor {
                 true
         );
         changes.stored(storedImage.storagePath());
+        if (!imagePath.equals(tempFilePath)) {
+            Files.deleteIfExists(tempFilePath);
+        }
 
         if (!existingImages.isEmpty()) {
             // Delete existing image
@@ -903,7 +919,7 @@ public class AsyncUploadProcessor {
         return fileName.endsWith(".png") || fileName.endsWith(".jpg") ||
                fileName.endsWith(".jpeg") || fileName.endsWith(".gif") ||
                fileName.endsWith(".bmp") || fileName.endsWith(".tiff") ||
-               fileName.endsWith(".webp");
+               fileName.endsWith(".webp") || HeifImageConverter.isHeif(fileName, mimeType);
     }
 
     private boolean isXmlFile(UploadSessionFile file) {

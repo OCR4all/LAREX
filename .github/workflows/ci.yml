@@ -129,7 +129,7 @@ jobs:
         run: chmod +x backend/gradlew
 
       - name: Install libvips
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips42t64
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips42t64 libheif-plugin-libde265
 
       - name: Test and build
         working-directory: backend

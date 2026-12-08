@@ -1652,7 +1652,7 @@ async function handleLegacyOcr4allImport(event: Event) {
             multiple
             webkitdirectory
             directory
-            accept="image/*,.xml,.hocr,.html,.xhtml"
+            accept="image/*,.heic,.heif,.xml,.hocr,.html,.xhtml"
             @change="handleDirectoryProjectUpload"
           >
           <UFieldGroup>

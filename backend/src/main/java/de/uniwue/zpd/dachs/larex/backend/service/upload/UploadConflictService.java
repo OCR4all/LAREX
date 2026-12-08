@@ -17,6 +17,7 @@ import de.uniwue.zpd.dachs.larex.backend.repository.upload.UploadSessionFileRepo
 import de.uniwue.zpd.dachs.larex.backend.service.dataset.LinkedDatasetItemSync;
 import de.uniwue.zpd.dachs.larex.backend.service.page.PageWriteGuard;
 import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterIndexService;
+import de.uniwue.zpd.dachs.larex.backend.service.image.HeifImageConverter;
 import de.uniwue.zpd.dachs.larex.backend.service.storage.HierarchicalFileStorageService;
 import de.uniwue.zpd.dachs.larex.backend.service.workspace.WorkspaceAccessService;
 import de.uniwue.zpd.dachs.larex.backend.service.xml.OcrFormatToPageXml;
@@ -57,6 +58,7 @@ public class UploadConflictService {
     private final PageWriteGuard pageWriteGuard;
     private final WorkspaceAccessService workspaceAccessService;
     private final TransactionTemplate cleanupTransaction;
+    private final HeifImageConverter heifImageConverter;
 
     public UploadConflictService(ProjectRepository projectRepository,
                                   PageRepository pageRepository,
@@ -70,7 +72,8 @@ public class UploadConflictService {
                                   LinkedDatasetItemSync linkedDatasetItemSync,
                                   PageWriteGuard pageWriteGuard,
                                   WorkspaceAccessService workspaceAccessService,
-                                  PlatformTransactionManager transactionManager) {
+                                  PlatformTransactionManager transactionManager,
+                                  HeifImageConverter heifImageConverter) {
         this.projectRepository = projectRepository;
         this.pageRepository = pageRepository;
         this.pageImageRepository = pageImageRepository;
@@ -83,6 +86,7 @@ public class UploadConflictService {
         this.linkedDatasetItemSync = linkedDatasetItemSync;
         this.pageWriteGuard = pageWriteGuard;
         this.workspaceAccessService = workspaceAccessService;
+        this.heifImageConverter = heifImageConverter;
         this.cleanupTransaction = new TransactionTemplate(transactionManager);
         this.cleanupTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -230,16 +234,27 @@ public class UploadConflictService {
 
 
                     String createdBy = file.getSession() != null ? file.getSession().getUserId() : "system";
+                    Path imagePath = tempFilePath;
+                    String imageFileName = file.getOriginalFileName();
+                    String imageMimeType = file.getMimeType();
+                    if (HeifImageConverter.isHeif(imageFileName, imageMimeType)) {
+                        imagePath = heifImageConverter.convertToJpeg(tempFilePath);
+                        imageFileName = HeifImageConverter.jpegFileName(imageFileName);
+                        imageMimeType = "image/jpeg";
+                    }
                     var storedImage = hierarchicalFileStorageService.storeFromPath(
-                            tempFilePath,
-                            OcrFormatToPageXml.pageXmlFileName(file.getOriginalFileName()),
-                            file.getMimeType(),
+                            imagePath,
+                            OcrFormatToPageXml.pageXmlFileName(imageFileName),
+                            imageMimeType,
                             page.getProject().getLibrary().getWorkspaceId(),
                             page.getProject().getId(),
                             StoredFileType.IMG,
                             createdBy,
                             true
                     );
+                    if (!imagePath.equals(tempFilePath)) {
+                        Files.deleteIfExists(tempFilePath);
+                    }
 
                     for (PageImage existingImage : existingImages) {
                         replacedStoragePaths.add(existingImage.getFilePath());

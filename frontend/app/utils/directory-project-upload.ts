@@ -1,4 +1,4 @@
-const SUPPORTED_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.webp']
+const SUPPORTED_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.webp', '.heic', '.heif']
 export const SUPPORTED_XML_EXTENSIONS = ['.xml', '.hocr', '.html', '.xhtml']
 
 type DirectoryFile = Pick<File, 'name' | 'type'> & Partial<Pick<File, 'webkitRelativePath'>>
