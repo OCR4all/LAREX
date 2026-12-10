@@ -26,7 +26,7 @@ const configuration = reactive({
   authHost: 'auth.example.org',
   realm: 'larex-prod',
   docsUrl: 'https://docs.larex.kallimachos.de',
-  imageTag: '1.5.0-rc.4'
+  imageTag: '1.5.0-rc.5'
 })
 
 const baseUrl = computed(() => {

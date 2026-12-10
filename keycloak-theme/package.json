@@ -1,6 +1,6 @@
 {
   "name": "keycloakify-larex",
-  "version": "1.5.0-rc.4",
+  "version": "1.5.0-rc.5",
   "packageManager": "pnpm@11.28.12",
   "description": "Keycloak theme for LAREX",
   "repository": {
