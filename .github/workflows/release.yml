@@ -151,6 +151,7 @@ jobs:
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_BACKEND }}:release-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           labels: ${{ steps.meta-backend.outputs.labels }}
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME_BACKEND }}:buildcache
+          no-cache-filters: runtime
           provenance: mode=max
           sbom: true
           build-args: |
@@ -166,6 +167,7 @@ jobs:
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_FRONTEND }}:release-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           labels: ${{ steps.meta-frontend.outputs.labels }}
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME_FRONTEND }}:buildcache
+          no-cache-filters: runner
           provenance: mode=max
           sbom: true
           build-args: |
@@ -188,6 +190,7 @@ jobs:
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_DOCS }}:release-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           labels: ${{ steps.meta-docs.outputs.labels }}
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME_DOCS }}:buildcache
+          no-cache-filters: runner
           provenance: mode=max
           sbom: true
 
