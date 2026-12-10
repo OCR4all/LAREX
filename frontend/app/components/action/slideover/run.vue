@@ -52,12 +52,19 @@ type ActionRunPageSummary = {
   imageVariants?: ActionRunPageImageVariantSummary[]
 }
 
+type ActionRunProjectSummary = {
+  id: string
+  name: string
+  pages: ActionRunPageSummary[]
+}
+
 const props = defineProps<{
   workspaceId: string
-  projectId: string
+  projectId?: string
   projectName?: string | null
   pageIds?: string[]
   pages?: ActionRunPageSummary[]
+  projects?: ActionRunProjectSummary[]
   targetSelection?: ActionTargetSelection | null
   targetSummary?: string | null
 }>()
@@ -69,6 +76,17 @@ const emit = defineEmits<{
 const toast = useToast()
 const overlay = useOverlay()
 const actionRunsStore = useActionRunsStore()
+
+const targetProjects = computed<ActionRunProjectSummary[]>(() => props.projects?.length
+  ? props.projects
+  : [{ id: props.projectId ?? '', name: props.projectName || props.projectId || '', pages: props.pages ?? [] }])
+const project = computed(() => targetProjects.value[0]!)
+const multiProject = computed(() => targetProjects.value.length > 1)
+const allPages = computed(() => targetProjects.value.flatMap(item => item.pages))
+const projectByPageId = computed(() => new Map(targetProjects.value.flatMap(item => item.pages.map(page => [page.id, item]))))
+function pageLabel(pageId: string, name: string) {
+  return multiProject.value ? `${projectByPageId.value.get(pageId)?.name ?? ''} / ${name}` : name
+}
 
 const processors = ref<ExecutableActionProcessorResponse[]>([])
 const runs = ref<ActionRun[]>([])
@@ -126,7 +144,9 @@ const historyType = ref('actions')
 const runHistoryPage = ref(1)
 const runHistoryItemsPerPage = ref(5)
 
-type ReviewedSubmission = ({ configuration: ActionRunConfiguration } | { retryRunId: string, excludedPageIds: string[] }) & {
+type ProjectRunConfiguration = { project: ActionRunProjectSummary, configuration: ActionRunConfiguration }
+type ProjectReview = ProjectRunConfiguration & { impact: ActionRunImpact }
+type ReviewedSubmission = ({ runs: ProjectRunConfiguration[] } | { retryRunId: string, excludedPageIds: string[] }) & {
   skippedPages: ActionRunImpact['skippedPages']
 }
 const impact = ref<ActionRunImpact | null>(null)
@@ -136,7 +156,7 @@ const impactErrorReasons = ref<string[]>([])
 const reviewSearch = ref('')
 const reviewPanel = ref<HTMLElement | null>(null)
 const excludedPageIds = ref<string[]>([])
-const reviewConfiguration = ref<ActionRunConfiguration | null>(null)
+const projectReviews = ref<ProjectReview[]>([])
 const reviewRetryRunId = ref<string | null>(null)
 let impactGeneration = 0
 const integrationReview = computed(() => selectedProcessor.value?.processor.kind === 'INTEGRATION')
@@ -146,6 +166,7 @@ const visibleAffectedPages = computed(() => affectedPages.value.filter(page =>
 ))
 const includedImpactPages = computed(() => impact.value ? retainedImpactPages(impact.value, excludedPageIds.value) : [])
 const unaffectedPageCount = computed(() => impact.value?.pages.filter(page => !page.affected).length ?? 0)
+const includedProjectCount = computed(() => new Set(includedImpactPages.value.map(page => projectByPageId.value.get(page.pageId)?.id)).size)
 
 function resetReview() {
   impactGeneration++
@@ -155,7 +176,7 @@ function resetReview() {
   impactLoading.value = false
   excludedPageIds.value = []
   reviewSearch.value = ''
-  reviewConfiguration.value = null
+  projectReviews.value = []
   reviewRetryRunId.value = null
 }
 
@@ -183,7 +204,7 @@ const filteredActionProcessors = computed(() => {
 const { rows: visibleActionProcessors, infiniteScroll } = useTablePagination(filteredActionProcessors, actionTablePage, 10)
 const hasActionFilters = computed(() => Boolean(actionSearch.value.trim() || selectedActionTags.value.length || selectedActionTypes.value.length))
 const actionTableEmptyMessage = computed(() => {
-  if (!processors.value.length) return 'No Actions are assigned to this project or workspace.'
+  if (!processors.value.length) return multiProject.value ? 'No Action is assigned to every selected project.' : 'No Actions are assigned to this project or workspace.'
   if (!targetCompatibleProcessors.value.length) return 'No Actions support this target.'
   return 'No matching Actions. Adjust the current filters.'
 })
@@ -230,7 +251,7 @@ const submittedTargetSelection = computed<ActionTargetSelection | null>(() => {
   return null
 })
 const scopedPages = computed(() => {
-  const pages = props.pages ?? []
+  const pages = allPages.value
   if (scope.value === 'selection') {
     const selected = new Set(selectedPageIds.value)
     return pages.filter(page => selected.has(page.id))
@@ -298,7 +319,10 @@ const compatibilityWarnings = computed(() => {
   }
   return warnings
 })
-const scopeSummary = computed(() => scope.value === 'selection' ? `${selectedPageIds.value.length} selected pages` : `All pages (${props.pages?.length ?? 0})`)
+const scopeSummary = computed(() => {
+  if (multiProject.value) return `All pages in ${targetProjects.value.length} projects (${allPages.value.length})`
+  return scope.value === 'selection' ? `${selectedPageIds.value.length} selected pages` : `All pages (${allPages.value.length})`
+})
 const targetSummary = computed(() => props.targetSelection
   ? props.targetSummary || `${targetType.value.replace('_', ' ').toLowerCase()} target`
   : scopeSummary.value)
@@ -310,7 +334,7 @@ const viewDescription = computed(() => view.value === 'choose'
   ? `Choose an Action for ${targetSummary.value}.`
   : view.value === 'history' ? 'Previous Action and workflow runs for this project.' : view.value === 'workflow' ? 'Run a saved sequence of Actions.' : 'Configure this Action and start the run.')
 const lockNote = computed(() => {
-  if (selectedProcessor.value?.processor.lockMode === 'PROJECT') return 'Locks the full project while running.'
+  if (selectedProcessor.value?.processor.lockMode === 'PROJECT') return multiProject.value ? 'Locks each project while its run is active.' : 'Locks the full project while running.'
   if (selectedProcessor.value?.processor.lockMode === 'PAGES') return 'Locks these pages while running.'
   return null
 })
@@ -366,7 +390,7 @@ function compatibleImageCount(page: ActionRunPageSummary) {
 }
 const scopeItems = computed(() => [
   {
-    label: `All pages (${props.pages?.length ?? 0})`,
+    label: `All pages (${allPages.value.length})`,
     description: 'Include every page in this project.',
     value: 'all'
   },
@@ -380,7 +404,7 @@ const scopeItems = computed(() => [
 const imageVariantOptions = computed(() => actionImageVariantOptions([...imageChoicesByPageId.value.values()].flatMap(choices => choices.selectable), selectedProcessor.value?.processor.inputs?.images.preferredImageType))
 const perPageImageRows = computed(() => scopedPages.value.map(page => ({
   id: page.id,
-  name: page.name,
+  name: pageLabel(page.id, page.name),
   options: imageVariantOptionsForPage(page),
   hasCompatibleImages: compatiblePageImages(page).length > 0
 })))
@@ -486,15 +510,15 @@ watch([
   imageVariantMode, fallbackImage, automaticImages
 ], resetReview, { deep: true, flush: 'sync' })
 watch([
-  () => props.targetSelection, () => props.pageIds, () => props.pages
+  () => props.targetSelection, () => props.pageIds, targetProjects
 ], resetReview, { flush: 'sync' })
 
 onMounted(async () => {
-  await Promise.all([loadProcessors(), loadRuns()])
+  await Promise.all([loadProcessors(), multiProject.value ? null : loadRuns()])
 })
 
 watch(() => actionRunsStore.runsArray, (trackedRuns) => {
-  const projectRuns = trackedRuns.filter(run => run.projectId === props.projectId)
+  const projectRuns = trackedRuns.filter(run => run.projectId === project.value.id)
   if (projectRuns.length === 0 && runs.value.length > 0) return
   runs.value = projectRuns
   for (const run of projectRuns) {
@@ -617,10 +641,11 @@ function selectPageImageVariants(pageId: string, value: unknown) {
 async function loadProcessors() {
   loading.value = true
   try {
-    processors.value = await $fetch<ExecutableActionProcessorResponse[]>(
-      `/api/workspaces/${props.workspaceId}/actions/projects/${props.projectId}/processors`,
+    const lists = await Promise.all(targetProjects.value.map(item => $fetch<ExecutableActionProcessorResponse[]>(
+      `/api/workspaces/${props.workspaceId}/actions/projects/${item.id}/processors`,
       { query: { target: targetType.value } }
-    )
+    )))
+    processors.value = multiProject.value ? sharedActionProcessors(lists) : lists[0] ?? []
     reconcileSelectedProcessor()
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Could not load assigned Actions.'
@@ -630,9 +655,19 @@ async function loadProcessors() {
   }
 }
 
+function sharedActionProcessors(lists: ExecutableActionProcessorResponse[][]) {
+  const [first = [], ...rest] = lists
+  return first.filter(item => !item.processor.workflowId).flatMap((item) => {
+    const matches = rest.map(list => list.find(other => other.processor.id === item.processor.id))
+    if (matches.some(match => !match)) return []
+    const blocked = [item, ...matches].find(match => !match!.executable)
+    return [{ ...item, executable: !blocked, blockedReason: blocked?.blockedReason ?? null }]
+  })
+}
+
 async function loadRuns() {
   try {
-    runs.value = await actionRunsStore.refreshProjectRuns(props.workspaceId, props.projectId, props.projectName || props.projectId)
+    runs.value = await actionRunsStore.refreshProjectRuns(props.workspaceId, project.value.id, project.value.name)
     for (const run of runs.value) {
       const detail = runDetails.value[run.id]
       if (detail) {
@@ -650,7 +685,7 @@ async function clearRunHistory() {
   try {
     const deletedRunIds = new Set(clearableHistoryRuns.value.map(run => run.id))
     const result = await $fetch<ClearActionRunsResponse>(
-      `/api/workspaces/${props.workspaceId}/actions/projects/${props.projectId}/runs/history`,
+      `/api/workspaces/${props.workspaceId}/actions/projects/${project.value.id}/runs/history`,
       { method: 'DELETE' }
     )
     runs.value = runs.value.filter(run => !deletedRunIds.has(run.id))
@@ -735,7 +770,7 @@ async function refreshParameterValues() {
   parameterDiscoveryLoading.value = true
   try {
     const response = await $fetch<ActionParameterValuesResponse>(
-      `/api/workspaces/${props.workspaceId}/actions/projects/${props.projectId}/processors/${selectedProcessor.value.processor.id}/parameter-values`
+      `/api/workspaces/${props.workspaceId}/actions/projects/${project.value.id}/processors/${selectedProcessor.value.processor.id}/parameter-values`
     )
     if (request !== parameterDiscoveryRequest) return
     discoveredParameterValues.value = response.values
@@ -798,30 +833,57 @@ function runSummaryText(run: ActionRun) {
   return `${run.pageIds.length} pages · ${run.statusMessage || run.processorKey}`
 }
 
-function currentRunConfiguration(): ActionRunConfiguration {
+function currentRunConfiguration(target: ActionRunProjectSummary): ActionRunConfiguration {
+  const images = submittedImageVariantSelection.value
+  const targetPageIds = new Set(target.pages.map(page => page.id))
   return JSON.parse(JSON.stringify({
     processorDefinitionId: selectedProcessor.value!.processor.id,
     pageIds: submittedPageIds.value,
     targetSelection: submittedTargetSelection.value,
-    imageVariantSelection: submittedImageVariantSelection.value,
+    imageVariantSelection: multiProject.value && images?.pageVariantLists
+      ? { ...images, pageVariantLists: Object.fromEntries(Object.entries(images.pageVariantLists).filter(([pageId]) => targetPageIds.has(pageId))) }
+      : images,
     parameters: { ...parameterValues }
   }))
+}
+
+async function previewImpact(target: ActionRunProjectSummary, retryRunId: string | null, configuration?: ActionRunConfiguration) {
+  try {
+    return await $fetch<ActionRunImpact>(
+      `/api/workspaces/${props.workspaceId}/actions/projects/${target.id}/runs${retryRunId ? `/${retryRunId}` : ''}/impact`,
+      { method: 'POST', ...(configuration ? { body: configuration } : {}) }
+    )
+  } catch (error: unknown) {
+    if (!multiProject.value) throw error
+    throw new Error(`${target.name}: ${extractApiErrorDetails(error, 'Could not inspect its pages.').message}`, { cause: error })
+  }
+}
+
+function mergedImpact(reviews: ProjectReview[]): ActionRunImpact {
+  const labelled = <T extends { pageId: string, name: string }>(page: T) => ({ ...page, name: pageLabel(page.pageId, page.name) })
+  return {
+    target: reviews[0]?.impact.target ?? targetType.value,
+    pages: reviews.flatMap(review => review.impact.pages.map(labelled)),
+    skippedPages: reviews.flatMap(review => review.impact.skippedPages.map(labelled))
+  }
 }
 
 async function reviewRun(retryRunId: string | null = null) {
   if (impactLoading.value || starting.value || (!retryRunId && !canStart.value)) return
   resetReview()
   reviewRetryRunId.value = retryRunId
-  const configuration = retryRunId ? null : currentRunConfiguration()
-  reviewConfiguration.value = configuration
   const generation = impactGeneration
   impactLoading.value = true
   try {
-    const preview = await $fetch<ActionRunImpact>(
-      `/api/workspaces/${props.workspaceId}/actions/projects/${props.projectId}/runs${retryRunId ? `/${retryRunId}` : ''}/impact`,
-      { method: 'POST', ...(configuration ? { body: configuration } : {}) }
-    )
+    const reviews = retryRunId
+      ? []
+      : await Promise.all(targetProjects.value.map(async (target) => {
+          const configuration = currentRunConfiguration(target)
+          return { project: target, configuration, impact: await previewImpact(target, null, configuration) }
+        }))
+    const preview = retryRunId ? await previewImpact(project.value, retryRunId) : mergedImpact(reviews)
     if (generation !== impactGeneration) return
+    projectReviews.value = reviews
     if (!preview.pages.length) {
       impactErrorReasons.value = [...new Set(preview.skippedPages.map(page => page.reason))].slice(0, 3)
       impactError.value = impactErrorReasons.value.length
@@ -850,41 +912,57 @@ async function confirmReviewedRun() {
   const skippedPages = [...impact.value.skippedPages]
   const submission: ReviewedSubmission = reviewRetryRunId.value
     ? { retryRunId: reviewRetryRunId.value, excludedPageIds: [...excludedPageIds.value, ...skippedPages.map(page => page.pageId)], skippedPages }
-    : { configuration: reviewedActionConfiguration(reviewConfiguration.value!, impact.value, excludedPageIds.value), skippedPages }
+    : {
+        runs: projectReviews.value
+          .filter(review => retainedImpactPages(review.impact, excludedPageIds.value).length > 0)
+          .map(review => ({
+            project: review.project,
+            configuration: reviewedActionConfiguration(review.configuration, review.impact, excludedPageIds.value)
+          })),
+        skippedPages
+      }
   await submitReviewedRun(submission)
+}
+
+function notifySkippedPages(skippedPages: ReviewedSubmission['skippedPages']) {
+  if (!skippedPages.length) return
+  toast.add({
+    title: `${skippedPages.length} page${skippedPages.length === 1 ? '' : 's'} skipped`,
+    orientation: 'horizontal',
+    color: 'warning',
+    icon: 'i-lucide-skip-forward',
+    actions: [{
+      label: 'View details',
+      icon: 'i-lucide-info',
+      color: 'neutral',
+      variant: 'outline',
+      onClick: () => overlay.create(ActionModalSkippedPages, { destroyOnClose: true }).open({ pages: skippedPages })
+    }]
+  })
 }
 
 async function submitReviewedRun(submission: ReviewedSubmission, enqueueIfBusy = false) {
   if (starting.value) return
+  if ('runs' in submission && submission.runs.length > 1) {
+    await submitProjectRuns(submission.runs, submission.skippedPages)
+    return
+  }
   starting.value = true
   const isRetry = 'retryRunId' in submission
   retryingRunId.value = isRetry ? submission.retryRunId : null
+  const target = isRetry ? project.value : submission.runs[0]!.project
   try {
     const result = await $fetch<StartActionRunResponse>(
-      `/api/workspaces/${props.workspaceId}/actions/projects/${props.projectId}/runs${isRetry ? `/${submission.retryRunId}/retry` : ''}`,
+      `/api/workspaces/${props.workspaceId}/actions/projects/${target.id}/runs${isRetry ? `/${submission.retryRunId}/retry` : ''}`,
       {
         method: 'POST',
         ...(isRetry
           ? { query: { enqueueIfBusy }, body: { excludedPageIds: submission.excludedPageIds } }
-          : { body: { ...submission.configuration, enqueueIfBusy } })
+          : { body: { ...submission.runs[0]!.configuration, enqueueIfBusy } })
       }
     )
-    actionRunsStore.upsertRun(result.run, props.projectName || props.projectId)
-    if (submission.skippedPages.length) {
-      toast.add({
-        title: `${submission.skippedPages.length} page${submission.skippedPages.length === 1 ? '' : 's'} skipped`,
-        orientation: 'horizontal',
-        color: 'warning',
-        icon: 'i-lucide-skip-forward',
-        actions: [{
-          label: 'View details',
-          icon: 'i-lucide-info',
-          color: 'neutral',
-          variant: 'outline',
-          onClick: () => overlay.create(ActionModalSkippedPages, { destroyOnClose: true }).open({ pages: submission.skippedPages })
-        }]
-      })
-    }
+    actionRunsStore.upsertRun(result.run, target.name)
+    notifySkippedPages(submission.skippedPages)
     changed.value = true
     close()
   } catch (error: unknown) {
@@ -912,6 +990,37 @@ async function submitReviewedRun(submission: ReviewedSubmission, enqueueIfBusy =
   }
 }
 
+async function submitProjectRuns(runsToStart: ProjectRunConfiguration[], skippedPages: ReviewedSubmission['skippedPages']) {
+  starting.value = true
+  const failures: string[] = []
+  try {
+    for (const { project: target, configuration } of runsToStart) {
+      try {
+        const result = await $fetch<StartActionRunResponse>(
+          `/api/workspaces/${props.workspaceId}/actions/projects/${target.id}/runs`,
+          { method: 'POST', body: { ...configuration, enqueueIfBusy: true } }
+        )
+        actionRunsStore.upsertRun(result.run, target.name)
+        changed.value = true
+      } catch (error: unknown) {
+        failures.push(`${target.name}: ${extractApiErrorDetails(error, 'Could not start the Action.').message}`)
+      }
+    }
+  } finally {
+    starting.value = false
+  }
+  if (failures.length) {
+    toast.add({
+      title: `Action not started in ${failures.length} of ${runsToStart.length} projects`,
+      description: failures.join('; '),
+      color: failures.length < runsToStart.length ? 'warning' : 'error'
+    })
+  }
+  if (failures.length === runsToStart.length) return
+  notifySkippedPages(skippedPages)
+  close()
+}
+
 async function startRun() {
   await reviewRun()
 }
@@ -920,10 +1029,10 @@ async function cancelRun(run: ActionRun) {
   cancellingRunId.value = run.id
   try {
     const updated = await $fetch<ActionRun>(
-      `/api/workspaces/${props.workspaceId}/actions/projects/${props.projectId}/runs/${run.id}/cancel${run.status === 'CANCEL_REQUESTED' ? '?force=true' : ''}`,
+      `/api/workspaces/${props.workspaceId}/actions/projects/${project.value.id}/runs/${run.id}/cancel${run.status === 'CANCEL_REQUESTED' ? '?force=true' : ''}`,
       { method: 'POST' }
     )
-    actionRunsStore.upsertRun(updated, props.projectName || props.projectId)
+    actionRunsStore.upsertRun(updated, project.value.name)
     changed.value = true
     await loadRuns()
     toast.add({ title: updated.status === 'CANCELLED' ? 'Action run cancelled' : 'Action cancellation requested', color: 'success' })
@@ -952,7 +1061,7 @@ async function loadRunDetail(runId: string) {
   loadingRunDetailIds.value = [...loadingRunDetailIds.value, runId]
   try {
     const detail = await $fetch<ActionRunDetail>(
-      `/api/workspaces/${props.workspaceId}/actions/projects/${props.projectId}/runs/${runId}`
+      `/api/workspaces/${props.workspaceId}/actions/projects/${project.value.id}/runs/${runId}`
     )
     runDetails.value = { ...runDetails.value, [runId]: detail }
   } catch (error: unknown) {
@@ -1073,7 +1182,7 @@ function close() {
           :icon="view === 'history' && !impact ? 'i-lucide-history' : 'i-lucide-play'"
         />
         <UButton
-          v-if="!impact && view !== 'history'"
+          v-if="!impact && view !== 'history' && !multiProject"
           color="neutral"
           variant="ghost"
           size="sm"
@@ -1213,11 +1322,11 @@ function close() {
           </div>
           <ActionWorkflowRunner
             :workspace-id="workspaceId"
-            :project-id="projectId"
-            :project-name="projectName"
+            :project-id="project.id"
+            :project-name="project.name"
             :page-ids="selectedPageIds"
             :processors="processors"
-            :project-images="(pages ?? []).flatMap(page => page.imageVariants ?? [])"
+            :project-images="allPages.flatMap(page => page.imageVariants ?? [])"
             :initial-workflow-id="selectedWorkflowId"
             @busy="workflowBusy = $event"
             @started="workflowStarted"
@@ -1397,6 +1506,14 @@ function close() {
               <p v-if="props.targetSelection" class="text-sm">
                 {{ targetSummary }}
               </p>
+              <template v-else-if="multiProject">
+                <p class="text-sm">
+                  {{ targetSummary }}
+                </p>
+                <p class="text-sm text-muted">
+                  Starts one run per project. Runs beyond the Action’s concurrency limit wait in the queue.
+                </p>
+              </template>
               <URadioGroup
                 v-else
                 v-model="scope"
@@ -1588,8 +1705,8 @@ function close() {
           <ActionWorkflowRunHistory
             v-if="historyType === 'workflows'"
             :workspace-id="workspaceId"
-            :project-id="projectId"
-            :project-name="projectName"
+            :project-id="project.id"
+            :project-name="project.name"
           />
           <div v-else class="space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1776,7 +1893,9 @@ function close() {
           :disabled="includedImpactPages.length === 0 || starting"
           @click="confirmReviewedRun"
         >
-          {{ reviewRetryRunId ? 'Retry' : 'Start' }} Action on {{ includedImpactPages.length }} pages
+          {{ reviewRetryRunId ? 'Retry' : 'Start' }} Action on {{ includedImpactPages.length }} pages<template v-if="multiProject">
+            in {{ includedProjectCount }} projects
+          </template>
         </ActionStartButton>
         <ActionStartButton
           v-else-if="view === 'configure'"

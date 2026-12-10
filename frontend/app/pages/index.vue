@@ -220,6 +220,7 @@ const deletingProjectIds = ref<Set<string>>(new Set())
 const starringProjectIds = ref<Set<string>>(new Set())
 const isOpeningSelectedProjectsInEditor = ref(false)
 const isBatchExporting = ref(false)
+const isOpeningActionRun = ref(false)
 const selectedProjects = computed(() => (data.value ?? []).filter(project => selectedProjectIds.value.has(project.id)))
 const canShareSelectedProjects = computed(() =>
   selectedProjects.value.length > 0
@@ -236,6 +237,12 @@ const canNormalizeSelectedProjects = computed(() =>
   selectedProjects.value.length > 0
   && selectedProjects.value.length === selectedProjectIds.value.size
   && selectedProjects.value.every(project => allow(getProjectCapabilities(project).canEdit) && !project.locked)
+)
+const canRunActionOnSelectedProjects = computed(() =>
+  !isOpeningActionRun.value
+  && selectedProjects.value.length > 0
+  && selectedProjects.value.length === selectedProjectIds.value.size
+  && selectedProjects.value.every(project => allow(getProjectCapabilities(project).canExecuteActions) && !project.locked && project.pageCount > 0)
 )
 const canDeleteSelectedProjects = computed(() =>
   selectedProjects.value.length > 0
@@ -1107,32 +1114,36 @@ async function toggleProjectStar(project: ProjectListItem) {
   }
 }
 
-async function openActionRunSlideover(project: ProjectListItem) {
-  if (!selectedWorkspace.value) return
+async function openActionRunSlideover(projects: ProjectListItem[]) {
+  if (!selectedWorkspace.value || projects.length === 0) return
 
-  let pages: Page[]
+  isOpeningActionRun.value = true
+  let projectPages: Page[][]
   try {
-    pages = await $fetch<Page[]>(`/api/projects/${project.id}/pages`)
+    projectPages = await Promise.all(projects.map(project => $fetch<Page[]>(`/api/projects/${project.id}/pages`)))
   } catch (error) {
     toast.add({
       title: 'Could not load pages',
-      description: extractApiErrorMessage(error, 'Could not load the project\'s pages.'),
+      description: extractApiErrorMessage(error, projects.length === 1 ? 'Could not load the project\'s pages.' : 'Could not load the pages of the selected projects.'),
       color: 'error'
     })
     return
+  } finally {
+    isOpeningActionRun.value = false
   }
 
   const instance = actionRunSlideover.open({
     workspaceId: selectedWorkspace.value,
-    projectId: project.id,
-    projectName: project.name,
-    pageIds: [],
-    pages: pages.map(page => ({
-      id: page.id,
-      name: page.name,
-      imageCount: page.imageCount ?? 0,
-      xmlFileCount: page.xmlFileCount ?? 0,
-      imageVariants: page.imageVariants ?? []
+    projects: projects.map((project, index) => ({
+      id: project.id,
+      name: project.name,
+      pages: projectPages[index]!.map(page => ({
+        id: page.id,
+        name: page.name,
+        imageCount: page.imageCount ?? 0,
+        xmlFileCount: page.xmlFileCount ?? 0,
+        imageVariants: page.imageVariants ?? []
+      }))
     }))
   })
   const changed = await instance.result
@@ -1214,7 +1225,7 @@ function getRowItems(row: Row<ProjectListItem>) {
       label: 'Run Action',
       icon: 'i-lucide-play',
       disabled: !hasPages || project.locked,
-      onSelect: () => { void openActionRunSlideover(project) }
+      onSelect: () => { void openActionRunSlideover([project]) }
     })
   }
   larexActionItems.push(
@@ -1871,6 +1882,14 @@ async function handleLegacyOcr4allImport(event: Event) {
               :loading="isOpeningSelectedProjectsInEditor"
               :disabled="!canOpenSelectedProjectsInEditor"
               @click="handleOpenSelectedProjectsInEditor"
+            />
+            <UiFloatingSelectionButton
+              v-if="hasSelection"
+              label="Run Action"
+              icon="i-lucide-play"
+              :loading="isOpeningActionRun"
+              :disabled="!canRunActionOnSelectedProjects"
+              @click="openActionRunSlideover([...selectedProjects])"
             />
             <UiFloatingSelectionButton
               label="Share"

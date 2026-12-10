@@ -93,6 +93,7 @@ interface ReviewSetup {
   selectAction: (item: ExecutableActionProcessor) => void
   clearActionFilters: () => void
   processors: Vue.Ref<ExecutableActionProcessor[]>
+  loadProcessors: () => Promise<void>
   parameterValues: Record<string, string>
   impact: Vue.Ref<ActionRunImpact | null>
   impactLoading: Vue.Ref<boolean>
@@ -903,6 +904,60 @@ describe('Action run review flow', () => {
     expect(toast.actions[0].label).toBe('View details')
     expect(createOverlay).toHaveBeenCalledWith(dependencies['@/components/action/modal/skipped-pages.vue'], { destroyOnClose: true })
     expect(openDetails).toHaveBeenCalledWith({ pages: skippedPages })
+  })
+
+  it('reviews every selected project and starts one queued run per project', async () => {
+    const multi = scope.run(() => exportsObject.default!.setup({
+      workspaceId: 'workspace',
+      projects: [
+        { id: 'first', name: 'First', pages: [{ id: 'a', name: 'A', imageCount: 1, xmlFileCount: 1 }] },
+        { id: 'second', name: 'Second', pages: [{ id: 'b', name: 'B', imageCount: 1, xmlFileCount: 1 }] }
+      ]
+    }, { expose: () => {}, emit }))!
+    const executable = (definition: ActionDefinition, runnable = true) =>
+      ({ assignmentId: null, processor: definition, executable: runnable, blockedReason: runnable ? null : 'Curator access required' })
+    const workflow = { ...processor, id: 'workflow', workflowId: 'workflow' }
+    const blocked = { ...processor, id: 'blocked' }
+    fetch.mockResolvedValueOnce([executable(processor), executable(workflow), executable(blocked), executable({ ...processor, id: 'first-only' })])
+      .mockResolvedValueOnce([executable(processor), executable(workflow), executable(blocked, false)])
+    await multi.loadProcessors()
+    expect(fetch.mock.calls.map(call => call[0])).toEqual([
+      '/api/workspaces/workspace/actions/projects/first/processors',
+      '/api/workspaces/workspace/actions/projects/second/processors'
+    ])
+    expect(multi.processors.value.map(item => [item.processor.id, item.executable, item.blockedReason])).toEqual([
+      ['processor', true, null],
+      ['blocked', false, 'Curator access required']
+    ])
+    multi.selectAction(multi.processors.value[0]!)
+    expect(multi.targetSummary.value).toBe('All pages in 2 projects (2)')
+    expect(multi.canStart.value).toBe(true)
+
+    const impactPage = (pageId: string, affected: boolean) => ({
+      pageId, name: pageId.toUpperCase(), affected, affectedLevels: affected ? ['TEXT' as const] : [], warningPrecision: 'DECLARED' as const,
+      targetSelection: { pageId, regionIds: [], textLineIds: [] }
+    })
+    fetch.mockResolvedValueOnce({ target: 'PAGE', skippedPages: [], pages: [impactPage('a', true)] })
+      .mockResolvedValueOnce({ target: 'PAGE', skippedPages: [{ pageId: 'locked', name: 'Locked', reason: 'Page is locked' }], pages: [impactPage('b', false)] })
+    await multi.startRun()
+    expect(fetch.mock.calls.slice(2).map(call => [call[0], call[1].body.pageIds])).toEqual([
+      ['/api/workspaces/workspace/actions/projects/first/runs/impact', []],
+      ['/api/workspaces/workspace/actions/projects/second/runs/impact', []]
+    ])
+    expect(multi.impact.value!.pages.map(page => page.name)).toEqual(['First / A', 'Second / B'])
+
+    fetch.mockResolvedValueOnce({ run: { id: 'first-run' } })
+      .mockRejectedValueOnce({ data: { message: 'Project is locked' } })
+    await multi.confirmReviewedRun()
+    expect(fetch.mock.calls.slice(4).map(call => [call[0], call[1].body.pageIds, call[1].body.enqueueIfBusy])).toEqual([
+      ['/api/workspaces/workspace/actions/projects/first/runs', ['a'], true],
+      ['/api/workspaces/workspace/actions/projects/second/runs', ['b'], true]
+    ])
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Action not started in 1 of 2 projects', description: 'Second: Project is locked', color: 'warning'
+    }))
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: '1 page skipped' }))
+    expect(emit).toHaveBeenCalledWith('close', true)
   })
 
   it('reviews retries and excludes skipped as well as unchecked pages', async () => {
