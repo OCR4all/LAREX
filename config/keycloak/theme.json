@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "1.5.0-rc.6",
+  "version": "1.5.0",
   "theme": "keycloakify-larex",
   "types": [
     "login",

@@ -2,6 +2,131 @@
 
 <!-- version list -->
 
+## v1.5.0 (2026-12-14)
+
+### Bug Fixes
+
+- **actions**: Keep workspace Actions in a stable name order
+  ([`d3de62e`](https://github.com/OCR4all/LAREX/commit/d3de62e952fae1920ef947b1e02770d5d25bc1b7))
+
+- **api**: Report rejected requests with their real status and message
+  ([`34657aa`](https://github.com/OCR4all/LAREX/commit/34657aa190496b5006fdb1d81e6ee5718688a5fc))
+
+- **dictionaries**: Show entries when opening a dictionary without a reload
+  ([`9a7676a`](https://github.com/OCR4all/LAREX/commit/9a7676a91ac6174d929b8e9ff66ac3f558d6a3bc))
+
+- **editor**: Keep textline display filters across page changes
+  ([`36832bc`](https://github.com/OCR4all/LAREX/commit/36832bce2be4db051e0f948ef2c6c75d4fe19327))
+
+- **editor**: Pass undefined instead of null to status pill title
+  ([`245e875`](https://github.com/OCR4all/LAREX/commit/245e875d34857dbe656ab9f2486ae5a3efebc65a))
+
+- **editor**: Truncate status pill messages instead of wrapping
+  ([`8e2b5ee`](https://github.com/OCR4all/LAREX/commit/8e2b5ee6607ca4ff3e867cb0bdb54db01c4fbfd1))
+
+- **projects**: Size the page description column by viewport width
+  ([`bee3512`](https://github.com/OCR4all/LAREX/commit/bee3512923948fd16cebd231aac169d100db6b3a))
+
+- **validation**: Move @Valid onto list element types
+  ([`0d2b15f`](https://github.com/OCR4all/LAREX/commit/0d2b15f42573fa92eae176f321d9c04b2925b0f7))
+
+### Code Style
+
+- **table**: Highlight hovered rows with rounded ends
+  ([`1138d19`](https://github.com/OCR4all/LAREX/commit/1138d192e177be53427fcba62ebef89987f0155b))
+
+### Continuous Integration
+
+- **release**: Allow forcing the next release candidate
+  ([`3a7afb7`](https://github.com/OCR4all/LAREX/commit/3a7afb779868585bec6e5f51ed5337f12f7e1724))
+
+- **release**: Rebuild image runtime stages so OS security updates are current
+  ([`69c982d`](https://github.com/OCR4all/LAREX/commit/69c982dff281c999361b59e5dcafbeb7d5fe6efa))
+
+### Documentation
+
+- **actions**: List page preprocessing action
+  ([`70ef8ef`](https://github.com/OCR4all/LAREX/commit/70ef8ef4c31ba9b6dfa809a9cb68a72c05ab9942))
+
+### Features
+
+- **actions**: Add selected Actions in one batch request
+  ([`6951d5d`](https://github.com/OCR4all/LAREX/commit/6951d5d9646ed7738accb84a50846637473b80c6))
+
+- **actions**: Run an Action on all pages of several selected projects
+  ([`e9354ef`](https://github.com/OCR4all/LAREX/commit/e9354ef49d9c8a3361d76a085a5d1841d20af75d))
+
+- **actions**: Select or deselect all Actions in the add modal
+  ([`fc8517b`](https://github.com/OCR4all/LAREX/commit/fc8517ba04d5ec628ef58665cbae5f2f5d4d83dd))
+
+- **editor**: Hide unusable tools in the compact toolbar
+  ([`41b3662`](https://github.com/OCR4all/LAREX/commit/41b3662b1c4a3b3645cf2b9cf23a7106920d70dc))
+
+- **editor**: Stop at the browser's canvas limit instead of losing open pages
+  ([`3f4ea87`](https://github.com/OCR4all/LAREX/commit/3f4ea8725b850d9e5611ecea7454dfbc1f195529))
+
+- **export**: Allow exporting PAGE XML without images
+  ([`4230533`](https://github.com/OCR4all/LAREX/commit/4230533dbcba8dbcc2098b094c0b2a9b1a3afa28))
+
+- **export**: Export ground truth only and warn about lines without it
+  ([`baf760e`](https://github.com/OCR4all/LAREX/commit/baf760eef6f67f4c15c077ab989532c0fd8ccc56))
+
+- **iiif**: Download all linked images of a project as a job
+  ([`a4326d1`](https://github.com/OCR4all/LAREX/commit/a4326d1a4326f7b70cc41018dbf723b2133e83d9))
+
+- **iiif**: Link images at their source and import linked annotations
+  ([`79364c6`](https://github.com/OCR4all/LAREX/commit/79364c6667eb4c6e435097439754b37a2d47c376))
+
+- **jobs**: Show indeterminate progress while uploads process on the server
+  ([`60f3a84`](https://github.com/OCR4all/LAREX/commit/60f3a8470844b2775ec046153d72a2ab245a343d))
+
+- **projects**: Add project-wide actions to the overview row menu
+  ([`42b4066`](https://github.com/OCR4all/LAREX/commit/42b40667789c7eeccec73858abb322c15da22dde))
+
+- **projects**: Import confirmed project packages as background jobs
+  ([`d0bc890`](https://github.com/OCR4all/LAREX/commit/d0bc89055d97392bffcc9f08de14db39a6fefc03))
+
+- **projects**: Select page ranges with shift-click
+  ([`802cf8f`](https://github.com/OCR4all/LAREX/commit/802cf8fdee659ff24612bbb23e7b40d5bfe5617f))
+
+- **projects**: Truncate long page descriptions with a tooltip
+  ([`6960fcf`](https://github.com/OCR4all/LAREX/commit/6960fcf3ccbed8ae974a6e1f749e18ac7ff9de4c))
+
+- **search**: Open results in new tabs and show comment hits as quotes
+  ([`6a114fb`](https://github.com/OCR4all/LAREX/commit/6a114fbf19909dec1c2c63cd2eaf44e91562a5aa))
+
+- **search**: Search all text indices with shared page filters and open hits in the editor
+  ([`3f0e5f8`](https://github.com/OCR4all/LAREX/commit/3f0e5f8542312554756064c793fcee8324cbb5d7))
+
+- **status**: Show the job's project in the status center
+  ([`e8ca9c0`](https://github.com/OCR4all/LAREX/commit/e8ca9c0ecc44a62ffce6432b56514fc80c513166))
+
+- **ui**: Add keyboard shortcuts to dialog and slideover actions
+  ([`ed8a1c7`](https://github.com/OCR4all/LAREX/commit/ed8a1c7c7b8d975951d4a0e73ae3594a98d6762e))
+
+- **upload**: Accept HEIC/HEIF images and convert them to JPEG
+  ([`afac106`](https://github.com/OCR4all/LAREX/commit/afac106dfc7dd33e898ef0e777b337ec3c4e51bb))
+
+- **uploads**: Accept multi-GB project packages
+  ([`9bd09ac`](https://github.com/OCR4all/LAREX/commit/9bd09ac55072267dee7a2a7a65082157050d68c1))
+
+### Performance Improvements
+
+- **dictionaries**: Bulk insert imported entries
+  ([`59fd1ba`](https://github.com/OCR4all/LAREX/commit/59fd1ba15e79878e2cbc74b1667364a538c2c23d))
+
+- **editor**: Mipmap the page image texture to stop shimmer on zoom and pan
+  ([`b94a167`](https://github.com/OCR4all/LAREX/commit/b94a167b1c416e3db4f610815abe73ea0747b8cb))
+
+### Refactoring
+
+- **actions**: Bootstrap only mock processors in dev
+  ([`8c50c7c`](https://github.com/OCR4all/LAREX/commit/8c50c7c22c16707f67c9a921cee3936c9cafdd47))
+
+- **project**: Replace duplicate page table filters with the page filter button
+  ([`4c0bf5a`](https://github.com/OCR4all/LAREX/commit/4c0bf5a6f760423bdbade15e8e67afbcb95363e4))
+
+
 ## v1.4.1 (2026-12-02)
 
 ### Bug Fixes
