@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.5.1 (2026-12-15)
+
+### Bug Fixes
+
+- **deps**: Bump keycloak to 26.8.3-0
+  ([`14e3b8f`](https://github.com/OCR4all/LAREX/commit/14e3b8f9af83b95d49392f2f95fb1540c6dee498))
+
+
 ## v1.5.0 (2026-12-14)
 
 ### Bug Fixes
