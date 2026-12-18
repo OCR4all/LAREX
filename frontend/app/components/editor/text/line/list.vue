@@ -1589,7 +1589,7 @@ const sectionMenuItems = computed(() => {
                   <EditorTextLineItem
                     :textline="textline"
                     :image-url="effectiveImageUrl"
-                    :original-image="Boolean(effectiveCanvasId && editorStore.canvases[effectiveCanvasId]?.originalImage)"
+                    :original-image="uiStore.fullResolutionImages"
                     :padding="padding"
                     :font-size="fontSize"
                     :cutout-height="cutoutHeight"

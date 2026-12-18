@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   fetchedVertexSize: null as string | null,
   fetchedToolbarCompact: null as boolean | null,
   fetchedPageFocusMode: null as boolean | null,
+  fetchedFullResolutionImages: null as boolean | null,
   fetchedOpenRegionTypeMenuOnCreate: null as boolean | null,
   fetchedTextModeSubmode: null as 'visual' | 'expert' | 'full' | null,
   fetchedTextItemLayout: null as 'side-by-side' | 'vertical' | null,
@@ -20,6 +21,7 @@ vi.mock('@/composables/use-editor-preferences', () => ({
       defaultVertexSize: mocks.fetchedVertexSize,
       toolbarCompact: mocks.fetchedToolbarCompact,
       pageFocusMode: mocks.fetchedPageFocusMode,
+      fullResolutionImages: mocks.fetchedFullResolutionImages,
       openRegionTypeMenuOnCreate: mocks.fetchedOpenRegionTypeMenuOnCreate,
       textModeSubmode: mocks.fetchedTextModeSubmode,
       textItemLayout: mocks.fetchedTextItemLayout,
@@ -43,6 +45,7 @@ describe('editor.ui.store preferences', () => {
     mocks.fetchedVertexSize = null
     mocks.fetchedToolbarCompact = null
     mocks.fetchedPageFocusMode = null
+    mocks.fetchedFullResolutionImages = null
     mocks.fetchedOpenRegionTypeMenuOnCreate = null
     mocks.fetchedTextModeSubmode = null
     mocks.fetchedTextItemLayout = null
@@ -61,6 +64,7 @@ describe('editor.ui.store preferences', () => {
       ['defaultVertexSize', store.globalSettings.defaultVertexSize, 'normal'],
       ['toolbarCompact', store.toolbarCompact, true],
       ['pageFocusMode', store.pageFocusMode, true],
+      ['fullResolutionImages', store.fullResolutionImages, false],
       ['openRegionTypeMenuOnCreate', store.globalSettings.openRegionTypeMenuOnCreate, true],
       ['textItemLayout', store.textItemLayout, 'vertical']
     ] as const
@@ -91,6 +95,7 @@ describe('editor.ui.store preferences', () => {
   it('loads all explicit preference values', async () => {
     mocks.fetchedToolbarCompact = false
     mocks.fetchedPageFocusMode = false
+    mocks.fetchedFullResolutionImages = true
     mocks.fetchedOpenRegionTypeMenuOnCreate = false
     mocks.fetchedTextModeSubmode = 'full'
     mocks.fetchedTextItemLayout = 'side-by-side'
@@ -101,6 +106,7 @@ describe('editor.ui.store preferences', () => {
     const loadedValues = [
       ['toolbarCompact', store.toolbarCompact, false],
       ['pageFocusMode', store.pageFocusMode, false],
+      ['fullResolutionImages', store.fullResolutionImages, true],
       ['openRegionTypeMenuOnCreate', store.globalSettings.openRegionTypeMenuOnCreate, false],
       ['textModeSubmode', store.textModeSubmode, 'full'],
       ['textItemLayout', store.textItemLayout, 'side-by-side']
@@ -121,6 +127,16 @@ describe('editor.ui.store preferences', () => {
 
     expect(store.pageFocusMode).toBe(true)
     expect(mocks.updatePreference).toHaveBeenCalledWith('pageFocusMode', true, { immediate: true })
+  })
+
+  it('persists the full resolution images choice', async () => {
+    const store = await createStore()
+    await store.loadPreferences()
+
+    store.setFullResolutionImages(true)
+
+    expect(store.fullResolutionImages).toBe(true)
+    expect(mocks.updatePreference).toHaveBeenCalledWith('fullResolutionImages', true)
   })
 
   it('loads and persists the region type menu preference', async () => {

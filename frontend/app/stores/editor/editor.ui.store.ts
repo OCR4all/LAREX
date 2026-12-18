@@ -33,6 +33,7 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
   const toolbarLayout = ref<ToolbarLayout>('floating')
   const toolbarCompact = ref(true)
   const pageFocusMode = ref(true)
+  const fullResolutionImages = ref(false)
   const toolbarFloatingOffset = ref<{ dx: number, dy: number } | null>(null)
 
   const globalSettings = ref<GlobalSettings>({
@@ -148,6 +149,7 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
     if (prefs.toolbarLayout) toolbarLayout.value = prefs.toolbarLayout
     if (prefs.toolbarCompact !== null) toolbarCompact.value = prefs.toolbarCompact
     pageFocusMode.value = prefs.pageFocusMode ?? true
+    fullResolutionImages.value = prefs.fullResolutionImages ?? false
     toolbarFloatingOffset.value = null
     if (prefs.leftCollapsed !== null) leftCollapsed.value = prefs.leftCollapsed
     if (prefs.rightCollapsed !== null) rightCollapsed.value = prefs.rightCollapsed
@@ -306,6 +308,11 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
   function setPageFocusMode(enabled: boolean) {
     pageFocusMode.value = enabled
     editorPreferences.updatePreference('pageFocusMode', enabled, { immediate: true })
+  }
+
+  function setFullResolutionImages(enabled: boolean) {
+    fullResolutionImages.value = enabled
+    editorPreferences.updatePreference('fullResolutionImages', enabled)
   }
 
   function updateGlobalSettings(settings: Partial<GlobalSettings>) {
@@ -704,6 +711,7 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
     toolbarLayout,
     toolbarCompact,
     pageFocusMode,
+    fullResolutionImages,
     toolbarFloatingOffset,
     globalSettings,
     leftCollapsed,
@@ -758,6 +766,7 @@ export const useEditorUiStore = defineStore('editor-ui', () => {
     setToolbarCompact,
     toggleToolbarCompact,
     setPageFocusMode,
+    setFullResolutionImages,
     updateGlobalSettings,
     toggleConstrainToImage,
     toggleConstrainToParent,

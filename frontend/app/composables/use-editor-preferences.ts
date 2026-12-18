@@ -16,6 +16,7 @@ export interface EditorPreferences {
   toolbarLayout: ToolbarLayout | null
   toolbarCompact: boolean | null
   pageFocusMode: boolean | null
+  fullResolutionImages: boolean | null
   leftCollapsed: boolean | null
   rightCollapsed: boolean | null
   leftWidthPx: number | null
@@ -72,6 +73,7 @@ const DEFAULT_PREFERENCES: EditorPreferences = {
   toolbarLayout: null,
   toolbarCompact: null,
   pageFocusMode: null,
+  fullResolutionImages: null,
   leftCollapsed: null,
   rightCollapsed: null,
   leftWidthPx: null,

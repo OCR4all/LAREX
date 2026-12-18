@@ -101,7 +101,6 @@ const props = defineProps({
   }
 })
 
-const toolbarActiveModeClass = 'bg-inverted/20 text-highlighted hover:bg-inverted/25 active:bg-inverted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-inverted/25'
 const toolbarActiveToolClass = 'bg-primary-600 text-white hover:bg-primary-500 active:bg-primary-700 dark:bg-primary-500 dark:text-white dark:hover:bg-primary-400 dark:active:bg-primary-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500'
 const toolbarActiveDropdownItemClass = 'text-white before:bg-primary-600 data-highlighted:text-white data-highlighted:before:bg-primary-500 data-[state=open]:text-white data-[state=open]:before:bg-primary-500 dark:text-white dark:before:bg-primary-500 dark:data-highlighted:text-white dark:data-highlighted:before:bg-primary-400 dark:data-[state=open]:text-white dark:data-[state=open]:before:bg-primary-400'
 const toolbarActiveDropdownItemUi = {
@@ -114,10 +113,6 @@ const toolbarSeparatorUi = {
 
 function activeToolClass(active: boolean): string | undefined {
   return active ? toolbarActiveToolClass : undefined
-}
-
-function activeModeClass(active: boolean): string | undefined {
-  return active ? toolbarActiveModeClass : undefined
 }
 
 function activeDropdownItemClass(active: boolean): string {
@@ -832,32 +827,7 @@ watchEffect(() => {
 const virtualKeyboardMode = computed(() => uiStore.virtualKeyboardMode)
 const { hasKeyboards } = useVirtualKeyboardAvailability()
 const isCompact = computed(() => uiStore.toolbarCompact)
-const pageFocusModeLabel = computed(() => uiStore.pageFocusMode
-  ? 'Disable Focus mode (one page per session)'
-  : 'Enable Focus mode (one page per session)'
-)
-const imageResolutionCanvas = computed(() => {
-  const id = currentCanvasId.value
-  return id ? editorStore.canvases[id] : undefined
-})
-const isFullResolution = computed(() => imageResolutionCanvas.value?.originalImage === true)
-const imageResolutionLabel = computed(() => isFullResolution.value ? 'Full Resolution' : 'Preview')
-const imageResolutionLoading = computed(() => {
-  const status = currentCanvasState.value?.imageLoadStatus?.value
-  return status === 'idle' || status === 'loading'
-})
-const imageResolutionTooltip = computed(() => {
-  const mode = imageResolutionLabel.value
-  const target = isFullResolution.value ? 'Preview' : 'Full Resolution'
-  const status = currentCanvasState.value?.imageLoadStatus?.value
-  if (imageResolutionLoading.value) return `Loading ${mode}. Click to switch to ${target}.`
-  if (status === 'error') return `${mode} could not be loaded. Click to switch to ${target}.`
-  return `Current image: ${mode}. Click to switch to ${target}.`
-})
-function toggleImageResolution(): void {
-  const canvas = imageResolutionCanvas.value
-  if (canvas?.imageSrc) editorStore.setCanvasOriginalImage(canvas.id, !canvas.originalImage)
-}
+const imageLoading = computed(() => currentCanvasState.value?.imageLoadStatus?.value === 'loading')
 
 const isTextCanvasMode = computed(() =>
   isTextUiMode.value && (uiStore.textModeSubmode === 'visual' || uiStore.textModeSubmode === 'full')
@@ -922,7 +892,6 @@ watch(
 
 const showVirtualKeyboardControls = computed(() => !isCompact.value || hasKeyboards.value)
 const canUseEditTools = computed(() => !!currentCanvasState.value && canEditCurrentCanvas.value)
-const showImageResolutionTool = computed(() => !isCompact.value || !!imageResolutionCanvas.value?.imageSrc)
 const showSelectTool = computed(() => !isCompact.value || !!currentCanvasState.value)
 const showMoveTool = computed(() => !isCompact.value || canUseEditTools.value)
 const showCreateTools = computed(() => !isCompact.value || availableCreateToolEntries.value.length > 0)
@@ -1106,7 +1075,31 @@ function handleToggleCutMode(mode: CutToolMode) {
 const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
   [
     {
+      label: 'Focus mode',
+      description: 'One page open at a time',
+      icon: 'i-lucide-focus',
+      type: 'checkbox',
+      checked: uiStore.pageFocusMode,
+      disabled: props.pageFocusModeBusy,
+      onUpdateChecked(checked: boolean) {
+        emit('requestPageFocusMode', checked)
+      }
+    },
+    {
+      label: 'Full resolution images',
+      description: uiStore.fullResolutionImages && imageLoading.value ? 'Loading…' : undefined,
+      icon: 'i-lucide-hd',
+      type: 'checkbox',
+      checked: uiStore.fullResolutionImages,
+      onUpdateChecked(checked: boolean) {
+        uiStore.setFullResolutionImages(checked)
+      }
+    }
+  ],
+  [
+    {
       label: 'Compact toolbar',
+      description: 'Hide unavailable tools',
       icon: 'i-lucide-minimize-2',
       type: 'checkbox',
       checked: isCompact.value,
@@ -1125,13 +1118,13 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
   ],
   [
     {
-      label: 'Keyboard Shortcuts',
+      label: 'Keyboard shortcuts',
       icon: 'i-lucide-circle-help',
       onSelect: () => uiStore.toggleShortcutsHelp()
     },
     {
-      label: 'Lock View',
-      icon: perPanelUiModeModel.value ? 'i-lucide-unlock' : 'i-lucide-lock',
+      label: 'Same mode in all panels',
+      icon: 'i-lucide-link',
       type: 'checkbox',
       checked: !perPanelUiModeModel.value,
       onUpdateChecked(checked: boolean) {
@@ -1186,45 +1179,6 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
             :ui="toolbarSeparatorUi"
           />
         </template>
-
-        <UTooltip :delay-duration="0" :text="pageFocusModeLabel">
-          <UButton
-            variant="ghost"
-            size="sm"
-            icon="i-lucide-focus"
-            color="neutral"
-            :active="uiStore.pageFocusMode"
-            :aria-pressed="uiStore.pageFocusMode"
-            :aria-label="pageFocusModeLabel"
-            :class="activeModeClass(uiStore.pageFocusMode)"
-            :loading="pageFocusModeBusy"
-            :disabled="pageFocusModeBusy"
-            @click="emit('requestPageFocusMode', !uiStore.pageFocusMode)"
-          />
-        </UTooltip>
-
-        <UTooltip v-if="showImageResolutionTool" :delay-duration="0" :text="imageResolutionTooltip">
-          <UButton
-            variant="ghost"
-            size="sm"
-            color="neutral"
-            :icon="imageResolutionLoading ? 'i-lucide-loader-circle' : isFullResolution ? 'i-lucide-hd' : 'i-tabler-badge-sd'"
-            :active="isFullResolution"
-            :aria-pressed="isFullResolution"
-            :aria-busy="imageResolutionLoading"
-            :aria-label="`Image resolution: ${imageResolutionLabel}`"
-            :class="activeModeClass(isFullResolution)"
-            :ui="{ leadingIcon: imageResolutionLoading ? 'animate-spin' : '' }"
-            :disabled="!imageResolutionCanvas?.imageSrc"
-            @click="toggleImageResolution"
-          />
-        </UTooltip>
-
-        <USeparator
-          :orientation="isVertical ? 'horizontal' : 'vertical'"
-          class="h-6 mx-1"
-          :ui="toolbarSeparatorUi"
-        />
 
         <template v-if="isTextUiMode">
           <template v-if="showVirtualKeyboardControls">
@@ -1776,7 +1730,7 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
             icon="i-lucide-more-vertical"
             color="neutral"
             size="xs"
-            aria-label="Toolbar settings"
+            aria-label="More options"
           />
         </UDropdownMenu>
       </div>

@@ -332,7 +332,7 @@ async function loadCanvasImage(src: string, refresh = false): Promise<void> {
 
   try {
     if (!webglRenderer.gl()) webglRenderer.initGL(triangulatePolygon)
-    await webglRenderer.loadAndRender(src, { original: canvasState.value?.originalImage === true, refresh })
+    await webglRenderer.loadAndRender(src, { original: editorUiStore.fullResolutionImages, refresh })
     if (imageLoadRequestId.value !== requestId) return
 
     imageLoadStatus.value = 'ready'
@@ -2377,13 +2377,9 @@ onBeforeUnmount(() => {
   session.controls.value = null
 })
 
-watch([() => props.src, () => canvasState.value?.originalImage], ([newSrc], [oldSrc]) => {
+watch([() => props.src, () => editorUiStore.fullResolutionImages], ([newSrc]) => {
   if (!newSrc) return
   currentImageSrc.value = newSrc
-  if (newSrc !== oldSrc && canvasState.value?.originalImage) {
-    editorStore.setCanvasOriginalImage(props.canvasId, false)
-    return
-  }
   void loadCanvasImage(newSrc)
 })
 </script>
