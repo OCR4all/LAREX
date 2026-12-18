@@ -371,7 +371,7 @@ export function useCanvasTextCorrection(options: CanvasTextCorrectionOptions) {
     const bounds = selectedTextlineScreenBounds.value
     if (!bounds) return null
 
-    const maxOverlayWidth = Math.max(320, viewportWidth - 24)
+    const maxOverlayWidth = Math.max(320, (viewportWidth - 24) * 0.9)
     const preferredOverlayWidth = Math.max(
       420,
       (bounds.maxX - bounds.minX) + 24,
