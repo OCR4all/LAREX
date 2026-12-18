@@ -1691,7 +1691,7 @@ const moreOptionsDropdownItems = computed<DropdownMenuItem[][]>(() => [
             :class="isVertical ? 'w-12' : 'min-w-44'"
             :ui="{
               base: isVertical ? 'justify-center px-0 dark:bg-neutral-800' : 'justify-between dark:bg-neutral-800',
-              content: 'w-88 max-w-[calc(100vw-1rem)] max-h-[min(26rem,var(--reka-combobox-content-available-height,26rem))]',
+              content: 'w-88 max-w-[calc(100vw-1rem)] max-h-(--reka-combobox-content-available-height)',
               itemDescription: 'whitespace-normal',
               itemTrailingIcon: 'text-primary'
             }"
