@@ -9,10 +9,7 @@ compose.prod.auth.external-keycloak.yaml
 compose.prod.publish.localhost.yaml
 compose.prod.nginx.yaml
 compose.prod.docs.yaml
-compose.actions.yaml
 deployment/env/.env.prod.example
-deployment/env/.env.actions.example
-deployment/actions/kraken-segmentation.yaml
 deployment/nginx/templates/larex-proxy.conf.template
 deployment/nginx/templates/larex-proxy.external-keycloak.conf.template
 config/keycloak/larex.bootstrap.realm.json

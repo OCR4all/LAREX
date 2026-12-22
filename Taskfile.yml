@@ -8,8 +8,6 @@ vars:
   DOCKER_REGISTRY: ghcr.io/ocr4all/larex
   COMPOSE_FILE: compose.yaml
   COMPOSE_DEV_DOCS_FILE: compose.dev.docs.yaml
-  COMPOSE_ACTIONS_FILE: compose.actions.yaml
-  ACTIONS_ENV_FILE: .env.actions
   COMPOSE_PROD_BASE_FILE: compose.prod.base.yaml
   COMPOSE_PROD_AUTH_BUNDLED_FILE: compose.prod.auth.bundled-keycloak.yaml
   COMPOSE_PROD_AUTH_EXTERNAL_FILE: compose.prod.auth.external-keycloak.yaml
@@ -19,33 +17,18 @@ vars:
   COMPOSE_PROD_DOCS_FILE: compose.prod.docs.yaml
   COMPOSE_PROD_NGINX_FILE: compose.prod.nginx.yaml
   COMPOSE_DEV_CMD: docker compose -f {{.COMPOSE_FILE}}
-  COMPOSE_DEV_ACTIONS_CMD: >-
-    docker compose --env-file {{.ACTIONS_ENV_FILE}}
-    -f {{.COMPOSE_FILE}} -f {{.COMPOSE_ACTIONS_FILE}} --profile actions
   COMPOSE_PROD_CMD: >-
     docker compose --env-file .env.prod
     -f {{.COMPOSE_PROD_BASE_FILE}}
     -f {{.COMPOSE_PROD_AUTH_BUNDLED_FILE}}
     -f {{.COMPOSE_PROD_PUBLISH_FILE}}
   COMPOSE_PROD_DOCS_CMD: '{{.COMPOSE_PROD_CMD}} -f {{.COMPOSE_PROD_DOCS_FILE}}'
-  COMPOSE_PROD_ACTIONS_CMD: >-
-    docker compose --env-file .env.prod --env-file {{.ACTIONS_ENV_FILE}}
-    -f {{.COMPOSE_PROD_BASE_FILE}}
-    -f {{.COMPOSE_PROD_AUTH_BUNDLED_FILE}}
-    -f {{.COMPOSE_PROD_PUBLISH_FILE}}
-    -f {{.COMPOSE_ACTIONS_FILE}} --profile actions
   COMPOSE_PROD_LOCAL_CMD: >-
     docker compose --env-file .env.prod.local
     -f {{.COMPOSE_PROD_BASE_FILE}}
     -f {{.COMPOSE_PROD_AUTH_BUNDLED_FILE}}
     -f {{.COMPOSE_PROD_LOCAL_FILE}}
   COMPOSE_PROD_LOCAL_DOCS_CMD: '{{.COMPOSE_PROD_LOCAL_CMD}} -f {{.COMPOSE_PROD_LOCAL_DOCS_FILE}}'
-  COMPOSE_PROD_LOCAL_ACTIONS_CMD: >-
-    docker compose --env-file .env.prod.local --env-file {{.ACTIONS_ENV_FILE}}
-    -f {{.COMPOSE_PROD_BASE_FILE}}
-    -f {{.COMPOSE_PROD_AUTH_BUNDLED_FILE}}
-    -f {{.COMPOSE_PROD_LOCAL_FILE}}
-    -f {{.COMPOSE_ACTIONS_FILE}} --profile actions
   COMPOSE_PROD_EXTERNAL_KEYCLOAK_CMD: >-
     docker compose --env-file .env.prod
     -f {{.COMPOSE_PROD_BASE_FILE}}
@@ -122,33 +105,6 @@ tasks:
     cmds:
       - docker compose -f {{.COMPOSE_FILE}} -f {{.COMPOSE_DEV_DOCS_FILE}} up -d
 
-  docker:actions:init-env:
-    desc: Create .env.actions and seed official Action processor secrets
-    cmds:
-      - ./scripts/operations/bootstrap-env-secrets.sh actions
-
-  docker:actions:up:
-    desc: Start local dev stack with all official Action processors
-    deps:
-      - docker:actions:init-env
-    cmds:
-      - '{{.COMPOSE_DEV_ACTIONS_CMD}} up -d --build'
-
-  docker:actions:down:
-    desc: Stop local dev stack with official Action processors
-    cmds:
-      - '{{.COMPOSE_DEV_ACTIONS_CMD}} down'
-
-  docker:actions:logs:
-    desc: Follow local dev and official Action processor logs
-    cmds:
-      - '{{.COMPOSE_DEV_ACTIONS_CMD}} logs -f'
-
-  docker:actions:ps:
-    desc: Show local dev and official Action processor status
-    cmds:
-      - '{{.COMPOSE_DEV_ACTIONS_CMD}} ps'
-
   docker:down:
     desc: Stop all services
     cmds:
@@ -216,43 +172,6 @@ tasks:
       - docker:prod:init-env
     cmds:
       - '{{.COMPOSE_PROD_DOCS_CMD}} up -d --wait --wait-timeout "${LAREX_COMPOSE_WAIT_TIMEOUT:-300}"'
-
-  docker:prod:actions:up:
-    desc: Start opinionated production with all official Action processors
-    deps:
-      - docker:prod:init-env
-      - docker:actions:init-env
-    cmds:
-      - '{{.COMPOSE_PROD_ACTIONS_CMD}} up -d --wait --wait-timeout "${LAREX_COMPOSE_WAIT_TIMEOUT:-300}"'
-
-  docker:prod:actions:down:
-    desc: Stop opinionated production with official Action processors
-    cmds:
-      - '{{.COMPOSE_PROD_ACTIONS_CMD}} down'
-
-  docker:prod:actions:logs:
-    desc: Follow opinionated production and official Action processor logs
-    cmds:
-      - '{{.COMPOSE_PROD_ACTIONS_CMD}} logs -f'
-
-  docker:prod:actions:ps:
-    desc: Show opinionated production and official Action processor status
-    cmds:
-      - '{{.COMPOSE_PROD_ACTIONS_CMD}} ps'
-
-  docker:prod:actions:pull:
-    desc: Pull pinned production and official Action processor images
-    deps:
-      - docker:prod:init-env
-      - docker:actions:init-env
-    cmds:
-      - '{{.COMPOSE_PROD_ACTIONS_CMD}} pull'
-
-  docker:prod:actions:upgrade:
-    desc: Pull and apply a production upgrade with official Action processors
-    cmds:
-      - task: docker:prod:actions:pull
-      - task: docker:prod:actions:up
 
   docker:prod:config:
     desc: Validate the opinionated production Compose model
@@ -337,24 +256,6 @@ tasks:
       - docker:prod:local:init-env
     cmds:
       - '{{.COMPOSE_PROD_LOCAL_DOCS_CMD}} up -d --remove-orphans --wait --wait-timeout "${LAREX_COMPOSE_WAIT_TIMEOUT:-300}"'
-
-  docker:prod:local:actions:up:
-    desc: Start local production-like stack with all official Action processors
-    deps:
-      - docker:prod:local:init-env
-      - docker:actions:init-env
-    cmds:
-      - '{{.COMPOSE_PROD_LOCAL_ACTIONS_CMD}} up -d --remove-orphans --wait --wait-timeout "${LAREX_COMPOSE_WAIT_TIMEOUT:-300}"'
-
-  docker:prod:local:actions:down:
-    desc: Stop local production-like stack with official Action processors
-    cmds:
-      - '{{.COMPOSE_PROD_LOCAL_ACTIONS_CMD}} down --remove-orphans'
-
-  docker:prod:local:actions:logs:
-    desc: Follow local production-like and official Action processor logs
-    cmds:
-      - '{{.COMPOSE_PROD_LOCAL_ACTIONS_CMD}} logs -f'
 
   docker:prod:local:config:
     desc: Validate the local production-like Compose model

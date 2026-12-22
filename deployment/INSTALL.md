@@ -3,8 +3,7 @@
 This directory is the supported, repository-free installation artifact for LAREX
 administrators. It contains every supported production Compose fragment so the same
 download can be used with bundled or external Keycloak, an existing reverse proxy or
-the bundled Nginx proxy, self-hosted documentation, and the official Kraken Action
-processor.
+the bundled Nginx proxy, and self-hosted documentation.
 
 For a bundle containing only the selected files and a preconfigured environment
 template, use the deployment wizard in the LAREX documentation.
@@ -83,5 +82,5 @@ documentation service rebuilds its Nuxt Content database there on startup.
 ## Secrets
 
 The bundle never contains generated credentials. The bootstrap script creates
-`.env.prod` and, when Kraken is selected, `.env.actions` locally. Keep those files
-out of source control and in secret-grade storage.
+`.env.prod` locally. Keep that file out of source control and in secret-grade
+storage.
