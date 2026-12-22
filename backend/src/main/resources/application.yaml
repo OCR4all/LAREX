@@ -105,8 +105,8 @@ larex:
   auth:
     user-provisioning-mode: ${LAREX_USER_PROVISIONING_MODE:LOCAL}
   storage:
-    # Default storage quota per workspace in bytes (default: 1GB = 1073741824 bytes)
-    default-quota-bytes: ${LAREX_DEFAULT_QUOTA_BYTES:1073741824}
+    # Default storage quota per workspace in bytes (default: 5GB = 5368709120 bytes)
+    default-quota-bytes: ${LAREX_DEFAULT_QUOTA_BYTES:5368709120}
     # Enable quota enforcement (default: true)
     quota-enforcement-enabled: ${LAREX_QUOTA_ENFORCEMENT_ENABLED:true}
     # Warning threshold percentage (default: 80%)

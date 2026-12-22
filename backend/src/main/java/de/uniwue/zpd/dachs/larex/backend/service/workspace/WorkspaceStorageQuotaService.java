@@ -295,17 +295,10 @@ public class WorkspaceStorageQuotaService {
      */
     @Transactional
     public void resetToDefaults() {
-        List<WorkspaceStorageQuota> nonCustomQuotas = quotaRepository.findByIsCustomTrue();
-        
-        for (WorkspaceStorageQuota quota : nonCustomQuotas) {
-            if (!quota.getIsCustom()) {
-                quota.setQuotaLimitBytes(storageProperties.getDefaultQuotaBytes());
-                quotaRepository.save(quota);
-            }
-        }
-        
-        logger.info("Reset {} quotas to default limit: {}MB", 
-                   nonCustomQuotas.size(), bytesToMB(storageProperties.getDefaultQuotaBytes()));
+        long defaultQuotaBytes = storageProperties.getDefaultQuotaBytes();
+        int resetCount = quotaRepository.updateLimitOfNonCustomQuotas(defaultQuotaBytes);
+
+        logger.info("Reset {} quotas to default limit: {}MB", resetCount, bytesToMB(defaultQuotaBytes));
     }
 
     /**

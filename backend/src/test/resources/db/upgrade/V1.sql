@@ -1,6 +1,8 @@
 INSERT INTO team_workspaces (id, name, owner_user_id, description, default_gt_index, default_recognition_indices,
                              allow_editors_edit_page_name, default_review_required, created, updated)
 VALUES ('upgrade-team-workspace', 'Upgrade Team', 'upgrade-owner', 'Seeded on 1.0.0', 0, '1,2',
+        true, true, '2026-11-01 09:00:00', '2026-11-02 09:00:00'),
+       ('upgrade-other-workspace', 'Upgrade Other Team', 'upgrade-owner', 'Seeded on 1.0.0', 0, '1,2',
         true, true, '2026-11-01 09:00:00', '2026-11-02 09:00:00');
 
 INSERT INTO personal_workspaces (id, owner_user_id, description, created, updated)
@@ -41,3 +43,12 @@ INSERT INTO page_xmls (id, page_id, base_name, file_name, file_path, mime_type, 
                        file_size, created, updated)
 VALUES ('upgrade-xml-1', 'upgrade-page-1', '0001', '0001.xml', 'upgrade/0001.xml', 'application/xml', 'PAGE_XML',
         '2019-07-15', 'original', 2048, '2026-11-01 09:00:00', '2026-11-03 09:00:00');
+
+INSERT INTO workspace_storage_quotas (id, workspace_id, quota_limit_bytes, is_custom, current_usage_bytes,
+                                      reserved_bytes, created, updated)
+VALUES ('upgrade-quota-default', 'upgrade-team-workspace', 1073741824, false, 3072, 0,
+        '2026-11-01 09:00:00', '2026-11-01 09:00:00'),
+       ('upgrade-quota-custom', 'upgrade-personal-workspace', 1073741824, true, 0, 0,
+        '2026-11-01 09:00:00', '2026-11-01 09:00:00'),
+       ('upgrade-quota-other', 'upgrade-other-workspace', 2147483648, false, 0, 0,
+        '2026-11-01 09:00:00', '2026-11-01 09:00:00');

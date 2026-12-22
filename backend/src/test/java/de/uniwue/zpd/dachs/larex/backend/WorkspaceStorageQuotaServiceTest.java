@@ -233,4 +233,17 @@ class WorkspaceStorageQuotaServiceTest {
         WorkspaceStorageQuota quota = quotaService.getOrCreateQuota(workspaceId);
         assertEquals(2048L, quota.getCurrentUsageBytes());
     }
+
+    @Test
+    void resetToDefaultsUpdatesOnlyNonCustomQuotas() {
+        quotaRepository.save(new WorkspaceStorageQuota("ws-reset-default", 1_000L));
+        quotaRepository.save(new WorkspaceStorageQuota("ws-reset-custom", 2_000L, true));
+
+        quotaService.resetToDefaults();
+
+        assertEquals(quotaService.getDefaultQuotaBytes(),
+                quotaRepository.findByWorkspaceId("ws-reset-default").orElseThrow().getQuotaLimitBytes());
+        assertEquals(2_000L,
+                quotaRepository.findByWorkspaceId("ws-reset-custom").orElseThrow().getQuotaLimitBytes());
+    }
 }

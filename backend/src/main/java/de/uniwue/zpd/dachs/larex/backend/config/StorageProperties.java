@@ -11,7 +11,7 @@ import org.springframework.validation.annotation.Validated;
 public class StorageProperties {
 
     @Min(1)
-    private long defaultQuotaBytes = 1073741824L;
+    private long defaultQuotaBytes = 5368709120L;
 
     private boolean quotaEnforcementEnabled = true;
 

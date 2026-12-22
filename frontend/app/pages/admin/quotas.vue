@@ -327,7 +327,7 @@ function formatBytes(bytes: number) {
             color="error"
             variant="subtle"
             icon="i-lucide-rotate-ccw"
-            label="Reset All to Default"
+            label="Reset Non-Custom to Default"
             @click="resetAllToDefault()"
           />
         </template>

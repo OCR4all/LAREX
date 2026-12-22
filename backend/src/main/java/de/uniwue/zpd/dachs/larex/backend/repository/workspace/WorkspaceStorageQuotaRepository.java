@@ -19,10 +19,10 @@ public interface WorkspaceStorageQuotaRepository extends JpaRepository<Workspace
      */
     Optional<WorkspaceStorageQuota> findByWorkspaceId(String workspaceId);
 
-    /**
-     * Find all custom quotas (non-default)
-     */
-    List<WorkspaceStorageQuota> findByIsCustomTrue();
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("UPDATE WorkspaceStorageQuota q SET q.quotaLimitBytes = :limitBytes WHERE q.isCustom = false")
+    int updateLimitOfNonCustomQuotas(@Param("limitBytes") Long limitBytes);
 
     /**
      * Find all quotas that exceed their limit

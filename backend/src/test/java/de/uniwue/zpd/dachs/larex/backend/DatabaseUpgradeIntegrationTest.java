@@ -89,6 +89,18 @@ class DatabaseUpgradeIntegrationTest {
                 .isEqualTo(1);
     }
 
+    @Test
+    void upgradeRaisesOnlyFormerDefaultStorageQuotas() {
+        assertThat(quotaLimit("upgrade-team-workspace")).isEqualTo(5_368_709_120L);
+        assertThat(quotaLimit("upgrade-personal-workspace")).isEqualTo(1_073_741_824L);
+        assertThat(quotaLimit("upgrade-other-workspace")).isEqualTo(2_147_483_648L);
+    }
+
+    private Long quotaLimit(String workspaceId) {
+        return jdbc.queryForObject(
+                "SELECT quota_limit_bytes FROM workspace_storage_quotas WHERE workspace_id = ?", Long.class, workspaceId);
+    }
+
     private static void installSeededHistory() {
         Resource[] seeds = seeds();
         if (seeds.length == 0 || !seedVersion(seeds[0]).equals(BASELINE)) {
