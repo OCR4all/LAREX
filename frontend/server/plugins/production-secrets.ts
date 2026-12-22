@@ -7,7 +7,7 @@ export default defineNitroPlugin(() => {
 
   const config = useRuntimeConfig()
   const problems = findInsecureProductionSecrets({
-    sessionPassword: config.session?.password,
+    appSecret: config.appSecret,
     collaborationSecret: config.collaborationSecret,
     notificationBridgeSecret: config.notificationBridgeSecret,
     keycloakClientSecret: config.oauth?.keycloak?.clientSecret

@@ -9,7 +9,7 @@ const KNOWN_PLACEHOLDERS = new Set([
 const MIN_SECRET_LENGTH = 32
 
 export interface ProductionSecrets {
-  sessionPassword?: string
+  appSecret?: string
   collaborationSecret?: string
   notificationBridgeSecret?: string
   keycloakClientSecret?: string
@@ -23,7 +23,7 @@ function isPlaceholder(value: string): boolean {
 /** Lists secrets that are missing, placeholders or too short to be safe in production. */
 export function findInsecureProductionSecrets(secrets: ProductionSecrets): string[] {
   const checks: Array<[string, string | undefined, number]> = [
-    ['NUXT_SESSION_PASSWORD', secrets.sessionPassword, MIN_SECRET_LENGTH],
+    ['NUXT_APP_SECRET', secrets.appSecret, MIN_SECRET_LENGTH],
     ['NUXT_COLLABORATION_SECRET', secrets.collaborationSecret, MIN_SECRET_LENGTH],
     ['NUXT_NOTIFICATION_BRIDGE_SECRET', secrets.notificationBridgeSecret, MIN_SECRET_LENGTH],
     ['NUXT_OAUTH_KEYCLOAK_CLIENT_SECRET', secrets.keycloakClientSecret, 0]

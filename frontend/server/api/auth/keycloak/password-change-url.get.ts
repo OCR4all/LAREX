@@ -1,11 +1,13 @@
-export default defineEventHandler(async (_event) => {
-  const config = useRuntimeConfig()
+import { useKeycloakConfig } from '#server/utils/keycloak-oidc'
+
+export default defineEventHandler(async (event) => {
+  const keycloak = useKeycloakConfig(event)
 
   return buildKeycloakActionUrl({
-    serverUrl: config.oauth.keycloak.serverUrl,
-    realm: config.oauth.keycloak.realm,
-    clientId: config.oauth.keycloak.clientId,
-    redirectUrl: config.oauth.keycloak.redirectURL,
+    serverUrl: keycloak.serverUrl,
+    realm: keycloak.realm,
+    clientId: keycloak.clientId,
+    redirectUrl: keycloak.redirectURL,
     callback: 'password-change',
     action: 'UPDATE_PASSWORD'
   })

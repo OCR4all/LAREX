@@ -24,7 +24,8 @@ export default defineNitroPlugin((nitroApp) => {
     await validateSession(await getUserSession(event), event)
   })
 
-  sessionHooks.hook('fetch', async (session, event) => {
+  sessionHooks.hook('fetch', async (session, requestEvent) => {
+    const event = requestEvent as unknown as H3Event
     setHeader(event, 'Cache-Control', 'private, no-store')
     try {
       await validateSession(session, event)

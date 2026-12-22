@@ -1,5 +1,6 @@
 import { jwtDecode } from 'jwt-decode'
 import { createError, type H3Event } from 'h3'
+import { useKeycloakConfig } from '#server/utils/keycloak-oidc'
 
 type AuthSession = Pick<Awaited<ReturnType<typeof getUserSession>>, 'user' | 'secure'>
 
@@ -43,7 +44,7 @@ export const refreshAccessToken = async (event: H3Event, session: AuthSession) =
 
   let pending = refreshInFlightByToken.get(refreshToken)
   if (!pending) {
-    const keycloak = useRuntimeConfig(event).oauth.keycloak
+    const keycloak = useKeycloakConfig(event)
     const tokenUrl = `${keycloak.serverUrlInternal || keycloak.serverUrl}/realms/${keycloak.realm}/protocol/openid-connect/token`
     pending = $fetch<RefreshTokenResponse>(tokenUrl, {
       method: 'POST',
@@ -94,11 +95,10 @@ export const refreshAccessToken = async (event: H3Event, session: AuthSession) =
 
 export const logoutUser = async (event: H3Event) => {
   const { secure } = await getUserSession(event)
-  const config = useRuntimeConfig(event)
 
   if (secure?.refreshToken) {
     try {
-      const keycloakConfig = config.oauth.keycloak
+      const keycloakConfig = useKeycloakConfig(event)
       const logoutUrl = `${keycloakConfig.serverUrlInternal || keycloakConfig.serverUrl}/realms/${keycloakConfig.realm}/protocol/openid-connect/logout`
       await $fetch(logoutUrl, {
         method: 'POST',

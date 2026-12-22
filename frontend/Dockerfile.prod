@@ -1,4 +1,4 @@
-FROM ghcr.io/pnpm/pnpm:11.28.11@sha256:c275f6692ae80eef331789698ddfa534153301a909c6a4eb80c5022bda03a4a3 AS base
+FROM ghcr.io/pnpm/pnpm:12.29.0@sha256:c1e1c5314d3d41c540c138073b33094f482ebbff3e8b6f80e3ad62157664377c AS base
 
 RUN pnpm runtime set node 22.23.5 -g
 

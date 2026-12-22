@@ -1,15 +1,19 @@
+import type { H3Event } from 'h3'
+import type { RequestEvent } from 'nuxt/server'
+import { isStaleLoginAttempt, resolveKeycloakOidcConfig, useKeycloakConfig } from '#server/utils/keycloak-oidc'
 import { buildSessionUser } from '#server/utils/session-profile'
 
-const keycloakHandler = defineOAuthKeycloakEventHandler({
-  async onSuccess(event, { user, tokens }) {
+const createKeycloakHandler = (event: H3Event) => defineOAuthOidcEventHandler({
+  config: resolveKeycloakOidcConfig(useKeycloakConfig(event), getQuery(event).dark),
+  async onSuccess(_event, { user, tokens }) {
     const sessionUser = await buildSessionUser(event, user, tokens.access_token)
 
     await setUserSession(event, {
       user: sessionUser,
       secure: {
         accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token,
-        accessTokenExpires: Date.now() + tokens.expires_in * 1000
+        refreshToken: tokens.refresh_token ?? '',
+        accessTokenExpires: Date.now() + (tokens.expires_in ?? 0) * 1000
       }
     })
     try {
@@ -24,7 +28,7 @@ const keycloakHandler = defineOAuthKeycloakEventHandler({
     }
     return sendRedirect(event, consumeAuthRedirect(event))
   },
-  onError(event, error) {
+  onError(_event, error) {
     consumeAuthRedirect(event)
     throw error
   }
@@ -38,11 +42,9 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    return await keycloakHandler(event)
+    return await createKeycloakHandler(event)(event as unknown as RequestEvent)
   } catch (error) {
-    const tokenError = error as { statusCode?: number, data?: { error?: string } }
-    if (query.code && tokenError?.statusCode === 400 && tokenError.data?.error === 'invalid_grant') {
-      // Authorization codes are single-use and may expire while the tab is closed.
+    if (query.code && isStaleLoginAttempt(error)) {
       await clearUserSession(event)
       return sendRedirect(event, `/auth/keycloak?redirectTo=${encodeURIComponent(consumeAuthRedirect(event))}`)
     }
