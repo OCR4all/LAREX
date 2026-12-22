@@ -184,7 +184,7 @@ Review \`deployment/env/.env.prod.example\`, then generate \`.env.prod\` locally
 bash scripts/operations/bootstrap-env-secrets.sh prod
 \`\`\`
 
-The downloaded bundle contains no generated credentials. Store the resulting `.env.prod` securely and never commit it.
+The downloaded bundle contains no generated credentials. Store the resulting \`.env.prod\` securely and never commit it.
 
 ## 2. Deployment-specific preparation
 
