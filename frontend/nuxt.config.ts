@@ -50,8 +50,13 @@ export default defineNuxtConfig({
       headers: {
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'SAMEORIGIN',
-        'Content-Security-Policy': 'frame-ancestors \'self\'',
+        'Content-Security-Policy': 'frame-ancestors \'self\'; base-uri \'self\'; object-src \'none\'; script-src-attr \'none\'',
         'Referrer-Policy': 'strict-origin-when-cross-origin'
+      }
+    },
+    '/api/**': {
+      headers: {
+        'Content-Security-Policy': 'default-src \'none\'; base-uri \'none\'; form-action \'none\'; frame-ancestors \'none\''
       }
     },
     '/editor': {

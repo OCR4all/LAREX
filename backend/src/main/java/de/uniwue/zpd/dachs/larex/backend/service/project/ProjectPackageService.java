@@ -59,7 +59,6 @@ import de.uniwue.zpd.dachs.larex.backend.service.xml.PageXmlConversionService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -85,12 +84,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import jakarta.annotation.PreDestroy;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.transform.OutputKeys;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -99,8 +92,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
 
 @Service
 @Transactional
@@ -1359,28 +1350,22 @@ public class ProjectPackageService {
 
             for (ProjectPackageDto.XmlFileDescriptor xmlDescriptor : safeList(descriptor.xml())) {
                 Path source = importedPage.resolve(importedPackage.root(), xmlDescriptor.path());
-                XmlSchema schema = detectXmlSchema(source);
-                boolean foreign = schema == XmlSchema.ALTO_XML || schema == XmlSchema.FINE_READER_XML
-                        || schema == XmlSchema.HOCR;
+                pageRepository.flush();
+                Optional<byte[]> converted = pageXmlValidationService.toImportablePageXml(
+                        new FileSystemResource(source), pageXmlCanonicalizationService.storedPageImage(page.getId()));
+                String fileName = OcrFormatToPageXml.pageXmlFileName(xmlDescriptor.fileName());
                 Path xmlSource = source;
-                Optional<byte[]> converted = Optional.empty();
-                if (foreign || schema == XmlSchema.PAGE_XML) {
-                    pageRepository.flush();
-                    converted = pageXmlValidationService.toImportablePageXml(new FileSystemResource(source),
-                            pageXmlCanonicalizationService.storedPageImage(page.getId()));
-                }
                 boolean rewritten = converted.isPresent();
                 if (rewritten) {
                     xmlSource = Files.createTempFile("larex-converted-", ".xml");
                     Files.write(xmlSource, converted.get());
-                    schema = XmlSchema.PAGE_XML;
                 }
                 HierarchicalFileStorageService.StoredFileDescriptor stored;
                 try {
                     stored = hierarchicalFileStorageService.storeFromPath(
                             xmlSource,
-                            foreign ? OcrFormatToPageXml.pageXmlFileName(xmlDescriptor.fileName()) : xmlDescriptor.fileName(),
-                            foreign ? "application/xml" : detectMimeType(xmlDescriptor.fileName(), "application/xml"),
+                            fileName,
+                            "application/xml",
                             project.getLibrary().getWorkspaceId(),
                             project.getId(),
                             de.uniwue.zpd.dachs.larex.backend.entity.StoredFile.StoredFileType.XML,
@@ -1394,24 +1379,17 @@ public class ProjectPackageService {
                 }
                 createdStoragePaths.add(stored.storagePath());
                 PageXml xml = pageXmlRepository.save(new PageXml(
-                        foreign ? OcrFormatToPageXml.pageXmlFileName(xmlDescriptor.fileName()) : xmlDescriptor.fileName(),
+                        fileName,
                         stored.storagePath(),
                         stored.mimeType(),
                         stored.sizeBytes(),
                         xmlDescriptor.variant(),
                         xmlDescriptor.baseName(),
-                        schema,
-                        schema == XmlSchema.PAGE_XML && !rewritten ? pageXmlConversionService.detectPageVersion(source) : null,
+                        XmlSchema.PAGE_XML,
+                        rewritten ? null : pageXmlConversionService.detectPageVersion(source),
                         page
                 ));
-                if (schema == XmlSchema.PAGE_XML) {
-                    pageXmlCanonicalizationService.canonicalizeAtIngest(
-                            xml,
-                            userId,
-                            "project package import",
-                            false
-                    );
-                }
+                pageXmlCanonicalizationService.canonicalizeAtIngest(xml, userId, "project package import", false);
                 versionCount += importXmlHistory(
                         importedPackage,
                         importedPage,
@@ -1437,6 +1415,8 @@ public class ProjectPackageService {
                 .sorted(Comparator.comparing(ProjectPackageDto.XmlVersionDescriptor::versionNumber))
                 .toList()) {
             Path source = importedPage.resolve(importedPackage.root(), versionDescriptor.path());
+            // Snapshots keep their original PAGE version and must be valid without conversion.
+            pageXmlValidationService.assertValidPageXml(new FileSystemResource(source));
             String targetRelative = "xml/versions/" + targetXml.getId() + "/"
                     + versionDescriptor.versionNumber() + ".xml";
             Path targetAbsolute = Paths.get(uploadDir, targetRelative).normalize();
@@ -1779,23 +1759,6 @@ public class ProjectPackageService {
             return null;
         }
         return objectMapper.readTree(json);
-    }
-
-    private XmlSchema detectXmlSchema(Path xmlPath) {
-        try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setNamespaceAware(true);
-            Document document = factory.newDocumentBuilder().parse(xmlPath.toFile());
-            Element root = document.getDocumentElement();
-            XmlSchema fromNamespace = XmlSchema.detectFromNamespace(root.getNamespaceURI());
-            return fromNamespace == XmlSchema.UNKNOWN
-                    ? XmlSchema.detectFromRootElement(root.getLocalName() == null ? root.getNodeName() : root.getLocalName())
-                    : fromNamespace;
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Could not detect XML schema for " + xmlPath.getFileName(), e);
-        }
     }
 
     private String detectMimeType(String fileName, String fallback) {

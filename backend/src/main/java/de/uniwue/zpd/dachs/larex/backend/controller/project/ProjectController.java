@@ -23,6 +23,7 @@ import de.uniwue.zpd.dachs.larex.backend.service.export.ExportWarningsHeader;
 import de.uniwue.zpd.dachs.larex.backend.service.importer.IiifImportService;
 import de.uniwue.zpd.dachs.larex.backend.service.upload.UploadConflictService;
 import de.uniwue.zpd.dachs.larex.backend.util.DownloadFileNames;
+import de.uniwue.zpd.dachs.larex.backend.util.DownloadHeaders;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -481,11 +482,8 @@ public class ProjectController {
         DocumentExportService.StreamingDocumentExportResult exportResult =
                 documentExportService.exportProjectStream(workspaceId, projectId, userId, request);
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType(exportResult.contentType()));
-        headers.setContentDisposition(ContentDisposition.attachment()
-                .filename(exportResult.fileName())
-                .build());
+        HttpHeaders headers = DownloadHeaders.attachment(
+                exportResult.fileName(), MediaType.parseMediaType(exportResult.contentType()));
         ExportWarningsHeader.add(headers, exportResult.warnings());
         StreamingResponseBody body = exportResult.writer()::write;
 

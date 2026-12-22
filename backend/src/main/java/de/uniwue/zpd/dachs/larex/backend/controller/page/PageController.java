@@ -28,6 +28,7 @@ import de.uniwue.zpd.dachs.larex.backend.service.task.SubtaskService;
 import de.uniwue.zpd.dachs.larex.backend.service.tag.TagLookupService;
 import de.uniwue.zpd.dachs.larex.backend.service.xml.PageXmlConversionService;
 import de.uniwue.zpd.dachs.larex.backend.service.xml.PageXmlRawEditService;
+import de.uniwue.zpd.dachs.larex.backend.util.DownloadHeaders;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -570,11 +571,8 @@ public class PageController {
         DocumentExportService.StreamingDocumentExportResult exportResult =
                 documentExportService.exportPageStream(projectId, pageId, userId, request);
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType(exportResult.contentType()));
-        headers.setContentDisposition(ContentDisposition.attachment()
-                .filename(exportResult.fileName())
-                .build());
+        HttpHeaders headers = DownloadHeaders.attachment(
+                exportResult.fileName(), MediaType.parseMediaType(exportResult.contentType()));
         ExportWarningsHeader.add(headers, exportResult.warnings());
         StreamingResponseBody body = exportResult.writer()::write;
 
@@ -1045,13 +1043,7 @@ public class PageController {
             }
 
             FileSystemResource resource = new FileSystemResource(filePath);
-            HttpHeaders headers = new HttpHeaders();
-            MediaType contentType = resolveXmlContentType(xml);
-
-            headers.setContentType(contentType);
-            headers.setContentDisposition(ContentDisposition.inline()
-                    .filename(sanitizeFileName(xml.getFileName(), "document.xml"))
-                    .build());
+            HttpHeaders headers = DownloadHeaders.xml(xml.getFileName());
             headers.setContentLength(resource.contentLength());
             return ResponseEntity.ok()
                     .headers(headers)
@@ -1080,11 +1072,7 @@ public class PageController {
                 return ResponseEntity.notFound().build();
             }
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(resolveXmlContentType(xml));
-            headers.setContentDisposition(ContentDisposition.attachment()
-                    .filename(sanitizeFileName(xml.getFileName(), "document.xml"))
-                    .build());
+            HttpHeaders headers = DownloadHeaders.xml(xml.getFileName());
 
             StreamingResponseBody body;
             if (xml.getSchema() == XmlSchema.PAGE_XML) {
@@ -1106,18 +1094,6 @@ public class PageController {
         } catch (IOException e) {
             log.error("I/O failure while exporting XML {}", xmlId, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
-    }
-
-    private MediaType resolveXmlContentType(PageXml xml) {
-        if (xml.getMimeType() == null || xml.getMimeType().isBlank()) {
-            return MediaType.APPLICATION_XML;
-        }
-        try {
-            return MediaType.parseMediaType(xml.getMimeType());
-        } catch (IllegalArgumentException e) {
-            log.warn("Invalid XML mime type '{}' for xml {}", xml.getMimeType(), xml.getId());
-            return MediaType.APPLICATION_XML;
         }
     }
 

@@ -8,10 +8,10 @@ import de.uniwue.zpd.dachs.larex.backend.exception.AnnotationLeaseLockedExceptio
 import de.uniwue.zpd.dachs.larex.backend.service.annotation.application.AnnotationProcessingService;
 import de.uniwue.zpd.dachs.larex.backend.service.annotation.collaboration.AnnotationLeaseService;
 import de.uniwue.zpd.dachs.larex.backend.util.DownloadFileNames;
+import de.uniwue.zpd.dachs.larex.backend.util.DownloadHeaders;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -154,13 +154,10 @@ public class AnnotationEditorController {
             String xmlContent = annotationProcessingService.exportAnnotationToXml(
                 pageDto, targetSchema, xmlId);
 
+            String fileName = DownloadFileNames.annotationExport(
+                    pageDto == null ? pageId : pageDto.imageFilename(), targetSchema.name());
             return ResponseEntity.ok()
-                    .contentType(MediaType.APPLICATION_XML)
-                    .header("Content-Disposition",
-                           "attachment; filename=\"" + DownloadFileNames.annotationExport(
-                                   pageDto == null ? pageId : pageDto.imageFilename(),
-                                   targetSchema.name()
-                           ) + "\"")
+                    .headers(DownloadHeaders.xml(fileName))
                     .body(xmlContent);
 
         } catch (IllegalArgumentException e) {

@@ -6,10 +6,10 @@ import de.uniwue.zpd.dachs.larex.backend.service.annotation.application.Annotati
 import de.uniwue.zpd.dachs.larex.backend.service.annotation.collaboration.AnnotationLeaseService;
 import de.uniwue.zpd.dachs.larex.backend.service.page.indexing.PageFilterIndexService;
 import de.uniwue.zpd.dachs.larex.backend.service.version.PageXmlVersionService;
+import de.uniwue.zpd.dachs.larex.backend.util.DownloadHeaders;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -66,7 +66,7 @@ public class PageXmlVersionController {
             annotationLeaseService.resolveRoomAccess(projectId, pageId, xmlId, userId);
             String content = versionService.getVersionContent(versionId, xmlId);
             return ResponseEntity.ok()
-                    .contentType(MediaType.APPLICATION_XML)
+                    .headers(DownloadHeaders.xml("version.xml"))
                     .body(content);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();

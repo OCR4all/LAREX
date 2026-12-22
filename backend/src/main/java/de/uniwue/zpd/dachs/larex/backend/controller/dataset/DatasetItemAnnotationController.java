@@ -6,6 +6,7 @@ import de.uniwue.zpd.dachs.larex.backend.dto.PageXmlVersionDto;
 import de.uniwue.zpd.dachs.larex.backend.dto.page.core.PageDto;
 import de.uniwue.zpd.dachs.larex.backend.service.annotation.collaboration.AnnotationLeaseService;
 import de.uniwue.zpd.dachs.larex.backend.service.dataset.DatasetCopyAnnotationService;
+import de.uniwue.zpd.dachs.larex.backend.util.DownloadHeaders;
 import jakarta.validation.Valid;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -303,7 +304,7 @@ public class DatasetItemAnnotationController {
         try {
             String content = datasetCopyAnnotationService.getVersionContent(workspaceId, datasetId, itemId, xmlId, versionId, userId);
             return ResponseEntity.ok()
-                    .contentType(MediaType.APPLICATION_XML)
+                    .headers(DownloadHeaders.xml("version.xml"))
                     .body(content);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();

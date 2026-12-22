@@ -55,6 +55,14 @@ export default defineEventHandler(async (event) => {
 
   const backendUrl = `${config.apiBaseInternal}/${path}`
 
+  // H3 defaults string responses to HTML, including XML returned by $fetch.
+  function forwardContentHeaders(response: Response) {
+    for (const name of ['Content-Type', 'Content-Disposition', 'Content-Security-Policy', 'X-Content-Type-Options']) {
+      const value = response.headers.get(name)
+      if (value) setHeader(event, name, value)
+    }
+  }
+
   if (method === 'GET' && /^projects\/[^/]+\/pages(?:\/[^/]+)?$/.test(path)) {
     setHeader(event, 'Cache-Control', 'no-store')
   }
@@ -81,17 +89,17 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: response.status, statusMessage: data?.message || response.statusText })
       }
 
-      const contentType = response.headers.get('content-type')
-        || (path.startsWith('xml/') && path.includes('/blob') ? 'application/xml' : 'application/octet-stream')
+      forwardContentHeaders(response)
+      if (!response.headers.has('content-type')) {
+        setHeader(event, 'Content-Type', 'application/octet-stream')
+      }
       const cacheControl = response.headers.get('cache-control')
       const contentLength = response.headers.get('content-length')
-      const contentDisposition = response.headers.get('content-disposition')
       const connection = response.headers.get('connection')
       const contentRange = response.headers.get('content-range')
       const acceptRanges = response.headers.get('accept-ranges')
       const etag = response.headers.get('etag')
 
-      setHeader(event, 'Content-Type', contentType)
       if (cacheControl) {
         setHeader(event, 'Cache-Control', cacheControl)
       }
@@ -103,9 +111,6 @@ export default defineEventHandler(async (event) => {
       }
       if (connection) {
         setHeader(event, 'Connection', connection)
-      }
-      if (contentDisposition) {
-        setHeader(event, 'Content-Disposition', contentDisposition)
       }
       if (contentRange) setHeader(event, 'Content-Range', contentRange)
       if (acceptRanges) setHeader(event, 'Accept-Ranges', acceptRanges)
@@ -126,12 +131,17 @@ export default defineEventHandler(async (event) => {
       )
       return
     } else {
-      return await $fetch(backendUrl, {
+      const response = await $fetch.raw(backendUrl, {
         method,
         headers,
         body: body as Record<string, unknown> | BodyInit | null | undefined,
         query: getQuery(event)
       })
+      forwardContentHeaders(response)
+      if (typeof response._data === 'string' && !response.headers.has('content-type')) {
+        setHeader(event, 'Content-Type', 'text/plain; charset=utf-8')
+      }
+      return response._data
     }
   } catch (error: unknown) {
     if (isExpectedDisconnectError(error)) {
