@@ -16,8 +16,8 @@
   "dependencies": {
     "@nuxt/a11y": "1.0.0-alpha.1",
     "better-sqlite3": "^12.11.1",
-    "docus": "5.15.0",
-    "fflate": "^0.8.3",
-    "nuxt": "^4.6.4"
+    "docus": "5.15.1",
+    "fflate": "^0.8.4",
+    "nuxt": "^4.7.1"
   }
 }

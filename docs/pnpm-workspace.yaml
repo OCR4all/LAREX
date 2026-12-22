@@ -1,4 +1,6 @@
 minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - unimport@7.2.1
 shamefullyHoist: true
 
 allowBuilds:

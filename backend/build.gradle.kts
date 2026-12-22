@@ -46,7 +46,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
 	implementation("net.coobird:thumbnailator:0.4.21")
 	implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
-	implementation("com.lopcode.vips-ffm:vips-ffm-core:1.11.1")
+	implementation("com.lopcode.vips-ffm:vips-ffm-core:1.11.2")
 	implementation("org.apache.pdfbox:pdfbox:3.0.8")
 	implementation("org.apache.pdfbox:xmpbox:3.0.8")
 	implementation("org.apache.poi:poi-ooxml:5.5.1")
