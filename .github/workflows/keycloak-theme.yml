@@ -28,8 +28,15 @@ jobs:
         with:
           java-version: '21'
           distribution: temurin
+          cache: maven
+          cache-dependency-path: keycloak-theme/pnpm-lock.yaml
       - name: Build from locked dependencies
         working-directory: keycloak-theme
+        env:
+          KEYCLOAKIFY_USE_DEFAULT_MAVEN_REPO: 'true'
+          MAVEN_OPTS: >-
+            -Daether.connector.http.retryHandler.count=8
+            -Daether.transport.http.retryHandler.count=8
         run: |
           pnpm install --frozen-lockfile
           pnpm run typecheck:scripts
