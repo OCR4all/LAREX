@@ -46,7 +46,7 @@ it.each([false, true])('records sign-in without blocking login on storage failur
   })
   vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
   vi.stubGlobal('getQuery', () => ({ code: 'code' }))
-  vi.stubGlobal('setUserSession', vi.fn().mockResolvedValue(undefined))
+  vi.stubGlobal('replaceUserSession', vi.fn().mockResolvedValue(undefined))
   vi.stubGlobal('useRuntimeConfig', () => ({ apiBaseInternal: 'http://backend', oauth: { keycloak } }))
   vi.stubGlobal('consumeAuthRedirect', () => '/')
   const redirect = vi.fn().mockReturnValue('signed-in')

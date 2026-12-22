@@ -8,7 +8,7 @@ const createKeycloakHandler = (event: H3Event) => defineOAuthOidcEventHandler({
   async onSuccess(_event, { user, tokens }) {
     const sessionUser = await buildSessionUser(event, user, tokens.access_token)
 
-    await setUserSession(event, {
+    await replaceUserSession(event, {
       user: sessionUser,
       secure: {
         accessToken: tokens.access_token,

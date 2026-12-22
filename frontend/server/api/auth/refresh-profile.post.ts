@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
       updatedSession.secure.accessToken
     )
 
-    await setUserSession(event, {
+    await replaceUserSession(event, {
       user: sessionUser,
       secure: updatedSession.secure
     })
