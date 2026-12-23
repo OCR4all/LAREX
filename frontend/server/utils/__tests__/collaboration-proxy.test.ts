@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { proxyCollaborationBootstrap } from '../collaboration-proxy'
 import { verifyCollaborationRoomToken } from '../collaboration-token'
@@ -6,13 +6,12 @@ import type { CollaborationAnnotationRoute } from '~/types/collaboration'
 
 const backendFetch = vi.hoisted(() => vi.fn())
 vi.mock('../backendFetch', () => ({ backendFetch }))
-afterEach(() => vi.unstubAllGlobals())
+vi.mock('nuxt/server', () => ({ useRuntimeConfig: () => ({ collaborationSecret: 'test-secret' }) }))
 
 it.each([
   { scope: 'PROJECT', projectId: 'source-project', pageId: 'source-page' },
   { scope: 'DATASET', workspaceId: 'workspace', datasetId: 'dataset', itemId: 'item' }
 ] satisfies CollaborationAnnotationRoute[])('exposes the authoritative $scope renewal route to the browser', async (annotationRoute) => {
-  vi.stubGlobal('useRuntimeConfig', () => ({ collaborationSecret: 'test-secret' }))
   backendFetch.mockResolvedValue(new Response(JSON.stringify({
     workspaceId: 'workspace', projectId: 'source-project', pageId: 'source-page', xmlId: 'xml',
     roomKey: 'room', persistedRevision: 'revision', canEdit: true, canForceTakeover: true,

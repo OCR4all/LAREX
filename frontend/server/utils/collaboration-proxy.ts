@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import { useRuntimeConfig } from 'nuxt/server'
 import type {
   CollaborationLeaseResponse,
   CollaborationRoomBootstrap
