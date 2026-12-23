@@ -62,7 +62,7 @@ export async function proxyCollaborationBootstrap(
     throw createError({ statusCode: response.status, statusMessage: response.statusText })
   }
 
-  const runtimeConfig = useRuntimeConfig(event)
+  const runtimeConfig = useRuntimeConfig()
   const tokenPayload: CollaborationRoomTokenPayload = {
     sub: bootstrap.user.id,
     username: bootstrap.user.username,
